@@ -80,7 +80,11 @@ public sealed class AreaBlueprint
 {
     public const int MaxSelectionSpan = 35;
 
+    private static bool? _yIncreasesTowardTop;
+    private static bool _gridOrientationLogged;
+
     public int Version { get; private set; }
+    public string PresetName { get; set; }
     public int Width { get; private set; }
     public int Height { get; private set; }
     public List<BlueprintTileEntry> Tiles { get; } = new();
@@ -94,6 +98,28 @@ public sealed class AreaBlueprint
     public int TotalItemCount => CropCount + ModCount + BuildingCount + FenceCount;
 
     private static int _nextVersion = 1;
+
+    internal static bool YIncreasesTowardTop()
+    {
+        if (_yIncreasesTowardTop.HasValue) return _yIncreasesTowardTop.Value;
+
+        bool yUp = true;
+        try
+        {
+            var topOff = BorderHelper.GetBorderOffset(Border.Top);
+            yUp = topOff.y > 0;
+            if (!_gridOrientationLogged)
+            {
+                _gridOrientationLogged = true;
+                var rightOff = BorderHelper.GetBorderOffset(Border.Right);
+                Plugin.Logger?.LogInfo($"AreaBlueprint: Grid offsets Top=({topOff.x},{topOff.y}), Right=({rightOff.x},{rightOff.y}) -> yUp={yUp}");
+            }
+        }
+        catch { }
+
+        _yIncreasesTowardTop = yUp;
+        return yUp;
+    }
 
     public static AreaBlueprint Capture(FarmData farm, FarmTileId cornerA, FarmTileId cornerB)
     {
@@ -125,16 +151,7 @@ public sealed class AreaBlueprint
                 int dx = x - minX;
                 int dy = y - minY;
                 var tileId = new FarmTileId((short)x, (short)y);
-                FarmTile tile;
-                try
-                {
-                    tile = farm.GetTile(tileId);
-                }
-                catch
-                {
-                    continue;
-                }
-
+                FarmTile tile = SafeGetTile(farm, tileId);
                 if (tile == null) continue;
 
                 var entry = new BlueprintTileEntry
@@ -159,29 +176,53 @@ public sealed class AreaBlueprint
                             cat != FarmTileContentsType.RoadShape &&
                             capturedBuildingIds.Add(building.Id))
                         {
-                            var bEntry = new BlueprintBuildingEntry
-                            {
-                                Definition = building.Definition,
-                                Rotation = building.Rotation
-                            };
-
                             var bTiles = new Il2CppSystem.Collections.Generic.List<FarmTileId>();
                             building.GetBuildingTiles(bTiles);
+
+                            bool allInsideSelection = true;
+                            var footprint = new List<(int dx, int dy)>();
+
                             if (bTiles.Count > 0)
                             {
                                 for (int bi = 0; bi < bTiles.Count; bi++)
                                 {
                                     var bt = bTiles[bi];
-                                    bEntry.Footprint.Add((bt._TileX - minX, bt._TileY - minY));
+                                    int bdx = bt._TileX - minX;
+                                    int bdy = bt._TileY - minY;
+                                    if (bdx < 0 || bdx >= bp.Width || bdy < 0 || bdy >= bp.Height)
+                                    {
+                                        allInsideSelection = false;
+                                        break;
+                                    }
+                                    footprint.Add((bdx, bdy));
                                 }
                             }
                             else
                             {
                                 var bl = building.BottomLeftTile;
-                                bEntry.Footprint.Add((bl._TileX - minX, bl._TileY - minY));
+                                int bdx = bl._TileX - minX;
+                                int bdy = bl._TileY - minY;
+                                if (bdx < 0 || bdx >= bp.Width || bdy < 0 || bdy >= bp.Height)
+                                {
+                                    allInsideSelection = false;
+                                }
+                                else
+                                {
+                                    footprint.Add((bdx, bdy));
+                                }
                             }
 
-                            bp.Buildings.Add(bEntry);
+                            // Only include buildings completely inside the selection so rotation never produces out-of-bounds/duplicate offsets
+                            if (allInsideSelection && footprint.Count > 0)
+                            {
+                                var bEntry = new BlueprintBuildingEntry
+                                {
+                                    Definition = building.Definition,
+                                    Rotation = ((building.Rotation % 4) + 4) % 4
+                                };
+                                bEntry.Footprint.AddRange(footprint);
+                                bp.Buildings.Add(bEntry);
+                            }
                         }
                     }
                     else if (cat == FarmTileContentsType.Crop ||
@@ -216,7 +257,7 @@ public sealed class AreaBlueprint
 
                 bp.Tiles.Add(entry);
 
-                // 3. Fences on all 4 borders of this tile (deduplicated)
+                // 3. Fences on all 4 borders of this tile (deduplicated by canonical fencePos + orientation)
                 for (int bi = 0; bi < allBorders.Length; bi++)
                 {
                     var border = allBorders[bi];
@@ -245,17 +286,212 @@ public sealed class AreaBlueprint
         return bp;
     }
 
+    public BlueprintPresetData ToPresetData(string name)
+    {
+        var data = new BlueprintPresetData
+        {
+            Name = name,
+            Width = Width,
+            Height = Height,
+            SavedAtUtc = DateTime.UtcNow.ToString("O")
+        };
+
+        for (int i = 0; i < Tiles.Count; i++)
+        {
+            var t = Tiles[i];
+            if (t.ContentDef == null &&
+                t.TileModDef == null &&
+                !t.IsEmptyPlowed &&
+                (t.FloorType == FarmFloorType.Grass || t.FloorType == FarmFloorType.Invalid))
+            {
+                continue;
+            }
+
+            data.Tiles.Add(new PresetTileDto
+            {
+                Dx = t.Dx,
+                Dy = t.Dy,
+                ContentId = t.ContentDef?.Id,
+                ContentCategory = (int)t.ContentCategory,
+                TileModId = t.TileModDef?.Id,
+                FloorType = (int)t.FloorType,
+                IsEmptyPlowed = t.IsEmptyPlowed
+            });
+        }
+
+        for (int i = 0; i < Buildings.Count; i++)
+        {
+            var b = Buildings[i];
+            if (b.Definition == null) continue;
+            var dto = new PresetBuildingDto
+            {
+                ItemId = b.Definition.Id,
+                Rotation = b.Rotation
+            };
+            for (int f = 0; f < b.Footprint.Count; f++)
+            {
+                dto.FootprintX.Add(b.Footprint[f].dx);
+                dto.FootprintY.Add(b.Footprint[f].dy);
+            }
+            data.Buildings.Add(dto);
+        }
+
+        for (int i = 0; i < Fences.Count; i++)
+        {
+            var f = Fences[i];
+            if (f.Definition == null) continue;
+            data.Fences.Add(new PresetFenceDto
+            {
+                Dx = f.Dx,
+                Dy = f.Dy,
+                Border = (int)f.Border,
+                Flip = f.Flip,
+                ItemId = f.Definition.Id
+            });
+        }
+
+        return data;
+    }
+
+    public static AreaBlueprint FromPresetData(BlueprintPresetData data)
+    {
+        if (data == null || data.Width <= 0 || data.Height <= 0) return null;
+
+        var bp = new AreaBlueprint
+        {
+            Version = _nextVersion++,
+            PresetName = data.Name,
+            Width = Math.Min(data.Width, MaxSelectionSpan),
+            Height = Math.Min(data.Height, MaxSelectionSpan)
+        };
+
+        if (data.Tiles != null)
+        {
+            for (int i = 0; i < data.Tiles.Count; i++)
+            {
+                var dto = data.Tiles[i];
+                if (dto.Dx < 0 || dto.Dx >= bp.Width || dto.Dy < 0 || dto.Dy >= bp.Height) continue;
+
+                FarmItemDefinition contentDef = null;
+                if (!string.IsNullOrEmpty(dto.ContentId))
+                {
+                    try { contentDef = ItemManager.GetFarmItem(dto.ContentId); } catch { }
+                }
+
+                TileModDefinition modDef = null;
+                if (!string.IsNullOrEmpty(dto.TileModId))
+                {
+                    try
+                    {
+                        var fi = ItemManager.GetFarmItem(dto.TileModId);
+                        modDef = fi?.TryCast<TileModDefinition>();
+                    }
+                    catch { }
+                }
+
+                var entry = new BlueprintTileEntry
+                {
+                    Dx = dto.Dx,
+                    Dy = dto.Dy,
+                    ContentDef = contentDef,
+                    ContentCategory = (FarmTileContentsType)dto.ContentCategory,
+                    TileModDef = modDef,
+                    FloorType = (FarmFloorType)dto.FloorType,
+                    IsEmptyPlowed = dto.IsEmptyPlowed
+                };
+
+                if (contentDef != null) bp.CropCount++;
+                if (modDef != null) bp.ModCount++;
+                bp.Tiles.Add(entry);
+            }
+        }
+
+        if (data.Buildings != null)
+        {
+            for (int i = 0; i < data.Buildings.Count; i++)
+            {
+                var dto = data.Buildings[i];
+                if (string.IsNullOrEmpty(dto.ItemId)) continue;
+
+                BaseBuildingDefinition bDef = null;
+                try
+                {
+                    var fi = ItemManager.GetFarmItem(dto.ItemId);
+                    bDef = fi?.TryCast<BaseBuildingDefinition>();
+                }
+                catch { }
+                if (bDef == null) continue;
+
+                var bEntry = new BlueprintBuildingEntry
+                {
+                    Definition = bDef,
+                    Rotation = ((dto.Rotation % 4) + 4) % 4
+                };
+
+                int fpCount = Math.Min(dto.FootprintX?.Count ?? 0, dto.FootprintY?.Count ?? 0);
+                for (int f = 0; f < fpCount; f++)
+                {
+                    bEntry.Footprint.Add((dto.FootprintX[f], dto.FootprintY[f]));
+                }
+
+                if (bEntry.Footprint.Count > 0)
+                {
+                    bp.Buildings.Add(bEntry);
+                }
+            }
+        }
+
+        if (data.Fences != null)
+        {
+            for (int i = 0; i < data.Fences.Count; i++)
+            {
+                var dto = data.Fences[i];
+                if (string.IsNullOrEmpty(dto.ItemId)) continue;
+
+                FenceDefinition fDef = null;
+                try
+                {
+                    var fi = ItemManager.GetFarmItem(dto.ItemId);
+                    fDef = fi?.TryCast<FenceDefinition>();
+                }
+                catch { }
+                if (fDef == null) continue;
+
+                bp.Fences.Add(new BlueprintFenceEntry
+                {
+                    Dx = dto.Dx,
+                    Dy = dto.Dy,
+                    Border = (Border)dto.Border,
+                    Flip = dto.Flip,
+                    Definition = fDef
+                });
+            }
+        }
+
+        return bp;
+    }
+
+    /// <summary>
+    /// Rotates a blueprint-local coordinate clockwise by rotSteps*90 degrees,
+    /// dynamically matching Farm Together 2's actual Border.Top Y direction.
+    /// </summary>
     public (int rdx, int rdy) RotateCoord(int dx, int dy, int rotSteps)
     {
         int r = ((rotSteps % 4) + 4) % 4;
-        return r switch
+        if (r == 0) return (dx, dy);
+        if (r == 2) return (Width - 1 - dx, Height - 1 - dy);
+
+        bool yUp = YIncreasesTowardTop();
+        if (yUp)
         {
-            0 => (dx, dy),
-            1 => (dy, Width - 1 - dx),
-            2 => (Width - 1 - dx, Height - 1 - dy),
-            3 => (Height - 1 - dy, dx),
-            _ => (dx, dy)
-        };
+            // +Y = Top, +X = Right => CW maps (0,+1)->(+1,0) => (dy, W-1-dx)
+            return r == 1 ? (dy, Width - 1 - dx) : (Height - 1 - dy, dx);
+        }
+        else
+        {
+            // -Y = Top, +X = Right => CW maps (0,-1)->(+1,0) => (H-1-dy, dx)
+            return r == 1 ? (Height - 1 - dy, dx) : (dy, Width - 1 - dx);
+        }
     }
 
     public (int rw, int rh) GetRotatedSize(int rotSteps)
@@ -267,7 +503,83 @@ public sealed class AreaBlueprint
     public static Border RotateBorder(Border border, int rotSteps)
     {
         int r = ((rotSteps % 4) + 4) % 4;
-        return (Border)(((int)border + r) % 4);
+        if (r == 0) return border;
+
+        try
+        {
+            var off = BorderHelper.GetBorderOffset(border);
+            int ox = off.x;
+            int oy = off.y;
+            bool yUp = YIncreasesTowardTop();
+
+            int rox, roy;
+            if (r == 2)
+            {
+                rox = -ox;
+                roy = -oy;
+            }
+            else if ((r == 1 && yUp) || (r == 3 && !yUp))
+            {
+                // 90° CW when +Y is Top: (0,+1)->(+1,0), (+1,0)->(0,-1)
+                rox = oy;
+                roy = -ox;
+            }
+            else
+            {
+                // 90° CCW when +Y is Top (or 90° CW when -Y is Top)
+                rox = -oy;
+                roy = ox;
+            }
+
+            off.x = rox;
+            off.y = roy;
+            var mapped = BorderHelper.GetBorder(off);
+            if (mapped.HasValue)
+            {
+                return mapped.Value;
+            }
+        }
+        catch { }
+
+        try
+        {
+            return BorderHelper.RotateCW(border, r);
+        }
+        catch
+        {
+            return (Border)(((int)border + r) % 4);
+        }
+    }
+
+    /// <summary>
+    /// Computes the exact rigid BottomLeftTile origin FarmTileId and target rotation for a building
+    /// so that buildings NEVER drift or scatter as the player walks or pastes.
+    /// Note: In Farm Together 2, Building.Rotation increments counter-clockwise (+1 = 90° CCW),
+    /// so rotating CW by r steps corresponds to (b.Rotation - r + 4) % 4.
+    /// </summary>
+    private FarmTileId ResolveBuildingOrigin(
+        BlueprintBuildingEntry b,
+        FarmTileId pasteOrigin,
+        int rotSteps,
+        out int targetRot,
+        out List<(int dx, int dy)> rotatedCells)
+    {
+        int r = ((rotSteps % 4) + 4) % 4;
+        targetRot = (b.Rotation - r + 4) % 4;
+        rotatedCells = new List<(int, int)>(b.Footprint.Count);
+
+        int minDx = int.MaxValue;
+        int minDy = int.MaxValue;
+
+        for (int f = 0; f < b.Footprint.Count; f++)
+        {
+            var (rdx, rdy) = RotateCoord(b.Footprint[f].dx, b.Footprint[f].dy, r);
+            rotatedCells.Add((rdx, rdy));
+            if (rdx < minDx) minDx = rdx;
+            if (rdy < minDy) minDy = rdy;
+        }
+
+        return new FarmTileId((short)(pasteOrigin._TileX + minDx), (short)(pasteOrigin._TileY + minDy));
     }
 
     public PasteEvaluation Evaluate(FarmData farm, Player player, FarmTileId originTile, int rotSteps, PasteOptions options)
@@ -362,27 +674,17 @@ public sealed class AreaBlueprint
             eval.EvaluatedTiles.Add((entry, rdx, rdy, destId, contentValid, modValid));
         }
 
-        // 2. Evaluate Buildings & Decorations
+        // 2. Evaluate Buildings & Decorations (with exact anchor resolution)
         for (int i = 0; i < Buildings.Count; i++)
         {
             var b = Buildings[i];
-            int minDx = int.MaxValue;
-            int minDy = int.MaxValue;
-            var rotCells = new List<(int, int)>(b.Footprint.Count);
-
-            for (int f = 0; f < b.Footprint.Count; f++)
+            var bOriginId = ResolveBuildingOrigin(b, originTile, rotSteps, out int bRot, out var rotCells);
+            for (int c = 0; c < rotCells.Count; c++)
             {
-                var (rdx, rdy) = RotateCoord(b.Footprint[f].dx, b.Footprint[f].dy, rotSteps);
-                rotCells.Add((rdx, rdy));
-                if (rdx < minDx) minDx = rdx;
-                if (rdy < minDy) minDy = rdy;
-                tileHasItem.Add((rdx, rdy));
+                tileHasItem.Add(rotCells[c]);
             }
 
-            var bOriginId = new FarmTileId((short)(originTile._TileX + minDx), (short)(originTile._TileY + minDy));
-            int bRot = (b.Rotation + (((rotSteps % 4) + 4) % 4)) % 4;
             FarmTile bOriginTile = SafeGetTile(farm, bOriginId);
-
             bool valid = false;
             try
             {
@@ -412,9 +714,10 @@ public sealed class AreaBlueprint
             eval.EvaluatedBuildings.Add((b, bOriginId, bRot, valid));
         }
 
-        // 3. Evaluate Fences
+        // 3. Evaluate Fences (deduplicated after rotation via FarmData.GetFencePos)
         if (options.IncludeFences)
         {
+            var seenFenceKeys = new HashSet<long>();
             for (int i = 0; i < Fences.Count; i++)
             {
                 var f = Fences[i];
@@ -422,12 +725,36 @@ public sealed class AreaBlueprint
                 var destId = new FarmTileId((short)(originTile._TileX + rdx), (short)(originTile._TileY + rdy));
                 var rotBorder = RotateBorder(f.Border, rotSteps);
 
+                try
+                {
+                    FarmData.GetFencePos(destId, rotBorder, out var canonPos, out var orient);
+                    long key = ((long)canonPos.EncodeToInt << 4) | (long)orient;
+                    if (!seenFenceKeys.Add(key)) continue;
+                }
+                catch { }
+
                 bool valid = false;
                 try
                 {
-                    valid = destId.IsFenceValid &&
-                            farm.CanPlaceFence(destId, rotBorder, WorkFlags.None, f.Definition, player, out _) &&
-                            farm.CanBuy(player, f.Definition, new Il2CppSystem.Nullable<FarmTileId>(destId), out _, out _, 1, FarmData.BuyCheckFlags.None);
+                    var safeTile = farm.GetFenceSafeTile(destId, rotBorder, out Border safeBorder);
+                    if (safeTile == null)
+                    {
+                        safeTile = SafeGetTile(farm, destId);
+                        safeBorder = rotBorder;
+                    }
+
+                    if (safeTile != null)
+                    {
+                        bool effectiveFlip = (safeBorder == rotBorder) ? f.Flip : !f.Flip;
+                        int encodedBorder = BorderHelper.EncodeBorderFlip(safeBorder, effectiveFlip);
+                        valid = farm.Work(player, false, safeTile, WorkType.Place, WorkFlags.None, out _, f.Definition, encodedBorder);
+                    }
+
+                    if (!valid && destId.IsFenceValid)
+                    {
+                        valid = farm.CanPlaceFence(destId, rotBorder, WorkFlags.None, f.Definition, player, out _) &&
+                                farm.CanBuy(player, f.Definition, new Il2CppSystem.Nullable<FarmTileId>(destId), out _, out _, 1, FarmData.BuyCheckFlags.None);
+                    }
                 }
                 catch
                 {
@@ -473,7 +800,7 @@ public sealed class AreaBlueprint
         int placed = 0;
         int skipped = 0;
 
-        // Pass 1: Floors (optional)
+        // Pass 1: Floors
         if (options.IncludeFloors)
         {
             for (int i = 0; i < Tiles.Count; i++)
@@ -498,7 +825,7 @@ public sealed class AreaBlueprint
             }
         }
 
-        // Pass 2: Single-tile contents (Crops, Herbs, Trees, Flowers, Animals, Ponds, Roads) & Empty Plow
+        // Pass 2: Single-tile contents & Empty Plow
         for (int i = 0; i < Tiles.Count; i++)
         {
             var entry = Tiles[i];
@@ -516,7 +843,6 @@ public sealed class AreaBlueprint
 
                 try
                 {
-                    // Auto-plow for Crops and Herbs if needed
                     if ((entry.ContentCategory == FarmTileContentsType.Crop ||
                          entry.ContentCategory == FarmTileContentsType.Herb) &&
                         destTile.TileState != FarmTileState.Plow &&
@@ -554,21 +880,11 @@ public sealed class AreaBlueprint
             }
         }
 
-        // Pass 3: Buildings & Decorations
+        // Pass 3: Buildings & Decorations (exact resolved anchor + rotation)
         for (int i = 0; i < Buildings.Count; i++)
         {
             var b = Buildings[i];
-            int minDx = int.MaxValue;
-            int minDy = int.MaxValue;
-            for (int f = 0; f < b.Footprint.Count; f++)
-            {
-                var (rdx, rdy) = RotateCoord(b.Footprint[f].dx, b.Footprint[f].dy, rotSteps);
-                if (rdx < minDx) minDx = rdx;
-                if (rdy < minDy) minDy = rdy;
-            }
-
-            var bOriginId = new FarmTileId((short)(originTile._TileX + minDx), (short)(originTile._TileY + minDy));
-            int bRot = (b.Rotation + (((rotSteps % 4) + 4) % 4)) % 4;
+            var bOriginId = ResolveBuildingOrigin(b, originTile, rotSteps, out int bRot, out _);
             var bOriginTile = SafeGetTile(farm, bOriginId);
 
             if (bOriginTile == null)
@@ -590,7 +906,7 @@ public sealed class AreaBlueprint
             }
         }
 
-        // Pass 4: TileMods (Sprinklers, etc.) — placed after crops so they sit cleanly on planted tiles
+        // Pass 4: TileMods (Sprinklers, etc.)
         if (options.IncludeTileMods)
         {
             for (int i = 0; i < Tiles.Count; i++)
@@ -622,9 +938,10 @@ public sealed class AreaBlueprint
             }
         }
 
-        // Pass 5: Fences
+        // Pass 5: Fences (deduplicated)
         if (options.IncludeFences)
         {
+            var placedFenceKeys = new HashSet<long>();
             for (int i = 0; i < Fences.Count; i++)
             {
                 var f = Fences[i];
@@ -634,22 +951,49 @@ public sealed class AreaBlueprint
 
                 try
                 {
-                    if (farm.CanPlaceFence(destId, rotBorder, WorkFlags.None, f.Definition, player, out _) &&
-                        farm.CanBuy(player, f.Definition, new Il2CppSystem.Nullable<FarmTileId>(destId), out var price, out _, 1, FarmData.BuyCheckFlags.None))
+                    FarmData.GetFencePos(destId, rotBorder, out var canonPos, out var orient);
+                    long key = ((long)canonPos.EncodeToInt << 4) | (long)orient;
+                    if (!placedFenceKeys.Add(key)) continue;
+
+                    bool ok = false;
+                    FailedAction failReason = default;
+
+                    // Preferred path: use FarmData.Work with encoded Border+Flip so visuals, money, and network sync all run natively
+                    var safeTile = farm.GetFenceSafeTile(destId, rotBorder, out Border safeBorder);
+                    if (safeTile == null)
+                    {
+                        safeTile = SafeGetTile(farm, destId);
+                        safeBorder = rotBorder;
+                    }
+
+                    if (safeTile != null)
+                    {
+                        bool effectiveFlip = (safeBorder == rotBorder) ? f.Flip : !f.Flip;
+                        int encodedBorder = BorderHelper.EncodeBorderFlip(safeBorder, effectiveFlip);
+                        ok = farm.Work(player, true, safeTile, WorkType.Place, WorkFlags.None, out failReason, f.Definition, encodedBorder);
+                    }
+
+                    // Fallback: direct CanPlaceFence + TryBuy + PlaceFence
+                    if (!ok &&
+                        destId.IsFenceValid &&
+                        farm.CanPlaceFence(destId, rotBorder, WorkFlags.None, f.Definition, player, out failReason) &&
+                        farm.CanBuy(player, f.Definition, new Il2CppSystem.Nullable<FarmTileId>(destId), out var price, out failReason, 1, FarmData.BuyCheckFlags.None))
                     {
                         if (farm.TryBuy(price, player) &&
-                            farm.PlaceFence(f.Definition, destId, rotBorder, f.Flip, out _))
+                            farm.PlaceFence(f.Definition, destId, rotBorder, f.Flip, out failReason))
                         {
-                            placed++;
+                            ok = true;
                         }
-                        else
-                        {
-                            skipped++;
-                        }
+                    }
+
+                    if (ok)
+                    {
+                        placed++;
                     }
                     else
                     {
                         skipped++;
+                        Plugin.Logger?.LogWarning($"Cerca ignorada em ({destId._TileX},{destId._TileY}) border={rotBorder} (safe={safeBorder}): {failReason}");
                     }
                 }
                 catch
@@ -670,20 +1014,17 @@ public sealed class AreaBlueprint
         {
             if (!destTile.IsUnlocked(out _)) return false;
 
-            // Check season for crops/herbs
             var plantable = def.TryCast<PlantableItemDefinition>();
             if (plantable != null && !SeasonsHelper.MatchesMask(farm.CurrentSeason, plantable.PlantSeasonMask))
             {
                 return false;
             }
 
-            // Check money/unlock/limits
             if (!farm.CanBuy(player, def, new Il2CppSystem.Nullable<FarmTileId>(destId), out _, out _, 1, FarmData.BuyCheckFlags.None))
             {
                 return false;
             }
 
-            // For crops/herbs on unplowed soil, allow if tile can be plowed (we auto-plow on paste)
             if ((category == FarmTileContentsType.Crop || category == FarmTileContentsType.Herb) &&
                 destTile.IsEmptyContents &&
                 destTile.TileState != FarmTileState.Plow)

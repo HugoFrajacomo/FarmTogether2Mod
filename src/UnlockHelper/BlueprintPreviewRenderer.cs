@@ -22,6 +22,9 @@ public sealed class BlueprintPreviewRenderer
     private Material _matSelectFill;
     private Material _matSelectBorder;
     private Material _matCornerA;
+    private Material _matRecycleBorder;
+    private Material _matRecycleFill;
+    private Material _matRecycleSafe;
     private Material _matPasteBorderOk;
     private Material _matPasteBorderWarn;
     private Material _matTileValid;
@@ -42,6 +45,20 @@ public sealed class BlueprintPreviewRenderer
             }
         }
         _spawned.Clear();
+
+        // Belt-and-suspenders: destroy any stray children under _root so no ghost can ever linger across rotations
+        if (_root != null)
+        {
+            var tr = _root.transform;
+            for (int i = tr.childCount - 1; i >= 0; i--)
+            {
+                var child = tr.GetChild(i);
+                if (child != null && child.gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(child.gameObject);
+                }
+            }
+        }
     }
 
     public void ClearFlash()
@@ -114,6 +131,11 @@ public sealed class BlueprintPreviewRenderer
         _matSelectBorder = CreateTranslucentMaterial(baseMat, new Color(0.10f, 0.72f, 1.0f, 0.96f));
         _matSelectFill = CreateTranslucentMaterial(baseMat, new Color(0.12f, 0.65f, 1.0f, 0.22f));
         _matCornerA = CreateTranslucentMaterial(baseMat, new Color(0.20f, 0.90f, 1.0f, 0.98f));
+
+        // Red dashed perimeter + translucent red fill for rectangular Recycle mode
+        _matRecycleBorder = CreateTranslucentMaterial(baseMat, new Color(1.0f, 0.22f, 0.20f, 0.96f));
+        _matRecycleFill = CreateTranslucentMaterial(baseMat, new Color(0.95f, 0.20f, 0.18f, 0.36f));
+        _matRecycleSafe = CreateTranslucentMaterial(baseMat, new Color(0.60f, 0.66f, 0.72f, 0.18f));
 
         // Save confirmation flash (emerald green / bright glow)
         _matFlashBorder = CreateTranslucentMaterial(baseMat, new Color(0.25f, 1.0f, 0.55f, 0.95f));
@@ -353,7 +375,8 @@ public sealed class BlueprintPreviewRenderer
                 centerPos = ot != null ? ot.WorldPosition : Vector3.zero;
             }
 
-            Quaternion qRot = Quaternion.Euler(0f, bRot * 90f, 0f);
+            // In FT2, Building.Rotation increments CCW (-90° around Unity +Y)
+            Quaternion qRot = Quaternion.Euler(0f, -bRot * 90f, 0f);
             if (!TrySpawnPrefabGhost(b.Definition, centerPos, qRot, ghostMat))
             {
                 float bw = Math.Max(1, b.Definition.Size.x) * tileSize * 0.65f;
@@ -362,11 +385,13 @@ public sealed class BlueprintPreviewRenderer
             }
         }
 
-        // 4. 3D ghost bars for Fences along exact tile borders (using measured axisX / axisY)
+        // 4. 3D ghost bars for Fences along exact tile borders derived from BorderHelper.GetBorderOffset
         if (options.IncludeFences)
         {
-            Vector3 halfX = axisX * 0.5f;
-            Vector3 halfY = axisY * 0.5f;
+            Vector3 dirX = axisX.normalized;
+            Vector3 dirY = axisY.normalized;
+            Quaternion rotAlongX = Quaternion.LookRotation(dirY, Vector3.up);
+            Quaternion rotAlongY = Quaternion.LookRotation(dirX, Vector3.up);
 
             for (int i = 0; i < eval.EvaluatedFences.Count; i++)
             {
@@ -375,41 +400,59 @@ public sealed class BlueprintPreviewRenderer
                 if (destTile == null) continue;
 
                 Material fMat = valid ? _matGhostValid : _matGhostBlocked;
-                Vector3 edgeOffset;
-                Vector3 scale;
-                Quaternion qRot;
 
-                switch (rotBorder)
-                {
-                    case Border.Top:
-                        edgeOffset = halfY;
-                        scale = new Vector3(tileSize * 0.96f, 0.55f, 0.16f);
-                        qRot = Quaternion.identity;
-                        break;
-                    case Border.Bottom:
-                        edgeOffset = -halfY;
-                        scale = new Vector3(tileSize * 0.96f, 0.55f, 0.16f);
-                        qRot = Quaternion.identity;
-                        break;
-                    case Border.Right:
-                        edgeOffset = halfX;
-                        scale = new Vector3(0.16f, 0.55f, tileSize * 0.96f);
-                        qRot = Quaternion.Euler(0f, 90f, 0f);
-                        break;
-                    default: // Border.Left
-                        edgeOffset = -halfX;
-                        scale = new Vector3(0.16f, 0.55f, tileSize * 0.96f);
-                        qRot = Quaternion.Euler(0f, 90f, 0f);
-                        break;
-                }
+                var bOff = BorderHelper.GetBorderOffset(rotBorder);
+                Vector3 edgeOffset = axisX * (bOff.x * 0.5f) + axisY * (bOff.y * 0.5f);
+                // Top/Bottom borders have bOff.y != 0 and run along axisX; Left/Right have bOff.x != 0 and run along axisY
+                bool edgeRunsAlongX = bOff.y != 0;
+
+                Quaternion qRot = edgeRunsAlongX ? rotAlongX : rotAlongY;
+                Vector3 fallbackScale = new Vector3(tileSize * 0.96f, 0.55f, 0.16f);
 
                 Vector3 worldEdgePos = destTile.WorldPosition + edgeOffset;
                 if (!TrySpawnPrefabGhost(f.Definition, worldEdgePos, qRot, fMat))
                 {
-                    SpawnCube(_root, _spawned, worldEdgePos + new Vector3(0f, 0.35f, 0f), scale, Quaternion.identity, fMat);
+                    SpawnCube(_root, _spawned, worldEdgePos + new Vector3(0f, 0.35f, 0f), fallbackScale, qRot, fMat);
                 }
             }
         }
+    }
+
+    public void RenderRecycleSelection(FarmData farm, FarmTileId cornerA, FarmTileId cornerB, HashSet<int> recyclableTileHashes)
+    {
+        Clear();
+        if (farm == null) return;
+
+        EnsureRootAndMaterials();
+
+        int minX = Math.Min(cornerA._TileX, cornerB._TileX);
+        int maxX = Math.Max(cornerA._TileX, cornerB._TileX);
+        int minY = Math.Min(cornerA._TileY, cornerB._TileY);
+        int maxY = Math.Max(cornerA._TileY, cornerB._TileY);
+
+        if (maxX - minX + 1 > AreaBlueprint.MaxSelectionSpan) maxX = minX + AreaBlueprint.MaxSelectionSpan - 1;
+        if (maxY - minY + 1 > AreaBlueprint.MaxSelectionSpan) maxY = minY + AreaBlueprint.MaxSelectionSpan - 1;
+
+        GetTileAxes(farm, cornerA, out Vector3 axisX, out Vector3 axisY, out float tileSize);
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                var id = new FarmTileId((short)x, (short)y);
+                var tile = AreaBlueprint.SafeGetTile(farm, id);
+                if (tile == null) continue;
+
+                bool hasRecyclable = recyclableTileHashes == null || recyclableTileHashes.Contains(id.EncodeToInt);
+                SpawnCube(_root, _spawned,
+                    tile.WorldPosition + new Vector3(0f, 0.08f, 0f),
+                    new Vector3(tileSize * 0.94f, 0.06f, tileSize * 0.94f),
+                    Quaternion.identity,
+                    hasRecyclable ? _matRecycleFill : _matRecycleSafe);
+            }
+        }
+
+        DrawDashedPerimeter(_root, _spawned, farm, minX, maxX, minY, maxY, axisX, axisY, tileSize, _matRecycleBorder, 0.14f, 0.16f);
     }
 
     private void DrawDashedPerimeter(

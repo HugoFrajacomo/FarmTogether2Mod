@@ -324,16 +324,36 @@ public static class ShopBadgePatch
         }
     }
 
-    // 9. Block normal farm left-click interact/plant while in Blueprint Paste Preview mode
+    // 9. Block normal farm left-click interact/plant while in Blueprint Paste Preview, Area Recycle, or Preset Library
     [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.ContextualAction))]
     [HarmonyPrefix]
     public static bool LocalPlayer_ContextualAction_Prefix(bool isAutoTractor, ref bool __result)
     {
-        if (!isAutoTractor &&
-            (Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value) &&
+        if (!isAutoTractor)
+        {
+            bool blockCopyPaste = (Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value) &&
+                                  BlueprintBehaviour.IsInPastePreview;
+            bool blockRecycle = (Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value) &&
+                                AreaRecycleBehaviour.IsActive;
+            bool blockLibrary = BlueprintLibraryUI.IsOpen;
+
+            if (blockCopyPaste || blockRecycle || blockLibrary)
+            {
+                __result = false;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // 9b. Block game's own R-key item rotation while rotating a Blueprint in Paste Preview
+    [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.RotateItemBeingPlaced))]
+    [HarmonyPrefix]
+    public static bool LocalPlayer_RotateItemBeingPlaced_Prefix()
+    {
+        if ((Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value) &&
             BlueprintBehaviour.IsInPastePreview)
         {
-            __result = false;
             return false;
         }
         return true;
@@ -410,11 +430,21 @@ public static class ShopBadgePatch
         BlueprintHudBridge.OnActionsRefresh(__instance);
     }
 
-    // 13. Consume ESC when Copy-Paste is active so ESC exits Copy-Paste without also opening the Pause Menu
+    // 13. Consume ESC when Preset Library, Area Recycle, or Copy-Paste is active without opening Pause Menu
     [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.Pause))]
     [HarmonyPrefix]
     public static bool LocalPlayer_Pause_Prefix()
     {
+        if (BlueprintLibraryUI.ShouldBlockPause)
+        {
+            BlueprintLibraryUI.Close();
+            return false;
+        }
+        if (AreaRecycleBehaviour.ShouldBlockPause)
+        {
+            AreaRecycleBehaviour.CancelFromPauseKey();
+            return false;
+        }
         if (BlueprintBehaviour.ShouldBlockPause)
         {
             BlueprintBehaviour.CancelFromPauseKey();

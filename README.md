@@ -1,6 +1,6 @@
-# Farm Together 2 — Unlock Helper & Area Copy-Paste Mod
+# Farm Together 2 — Unlock Helper & Construction Suite Mod
 
-Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo para auxiliar na progressão de desbloqueios, rentabilidade, missões, construção rápida e gerenciamento de placas de área.
+Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo para auxiliar na progressão de desbloqueios, rentabilidade, missões, construção rápida (Copiar/Colar, Presets salvos, alcance de Aspersores/Peões, Reciclar Área) e gerenciamento de placas de área.
 
 > 📖 **Quer o guia completo passo a passo?** Leia o [TUTORIAL.md](TUTORIAL.md).
 
@@ -10,7 +10,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ### 1. Mod Menu Nativo com Paginação no Menu de Pausa (`ESC → Mods`)
 - Botão nativo **`Mods`** integrado diretamente no **Menu de Pausa (`ESC`)** com troca *in-place* no próprio painel (perfeitamente alinhado em 16:9 e Ultrawide) e paginação de até **8 mods por página** (`[◀ Ant.] | [Voltar] | [Próx. ▶]`).
-- **9 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
+- **12 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
   - Indicadores na Loja `[Nv.X/Y]`
   - Ordenação na Loja
   - Aba `"Desbloqueios"`
@@ -20,6 +20,9 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Overlay Flutuante (`F8`)
   - Copiar e Colar Área (`F6`)
   - Replicar Placas (`F5`)
+  - Presets de Blueprints (`G` / `F10`)
+  - Alcance Aspersores/Peões
+  - Reciclar Área (`F4`)
 
 ### 2. Loja e Progressão (100% Integrado à UI do Jogo)
 - **Indicador `[Nv.X/Y]` em preto e negrito** diretamente nos cards da loja para itens que ainda desbloqueiam novos itens.
@@ -32,14 +35,19 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 - **Alertas e prioridade de Missões na loja:** cards de itens pedidos em missões ativas exibem o progresso **`[120/250]`** + **selo visual `!`** no canto superior direito quando há **0 plantados**, subindo automaticamente para o topo da categoria.
 - **Overlay flutuante opcional (`F8`):** mostra nível atual/alvo, barra de XP, quantos já estão plantados e o que será desbloqueado.
 
-### 3. Copiar e Colar Áreas com Preview 3D (100% HUD Nativa)
-- **Totalmente integrado à HUD oficial do jogo** (zero janelas escuras):
-  - **Barra de ações nativa no rodapé (`WidgetActions`):** exibe `[F6] Copiar Área` (e `[F7] Colar Área` quando há cópia salva) na fazenda e troca automaticamente para `[Clique Esq.] Colar`, `[R] Girar 90°`, `[F6] Nova Cópia` e `[ESC] Cancelar` durante o uso.
-  - **Banner de modo no topo (`WidgetPlayerMode`):** mostra `Modo Copiar Área` / `Modo Colar Área` e confirmações rápidas ao salvar ou colar.
-  - **Card de resumo nativo (`WidgetCurrentItem`):** mostra dimensões, itens prontos/bloqueados e custo estimado com os ícones nativos de moedas, diamantes e medalhas.
-- **Seleção e Preview 3D no mapa:** perímetro tracejado azul expansível ao selecionar (`F6`), flash verde de confirmação ao salvar, e modelos 3D fantasmas (**verde** = válido, **vermelho** = bloqueado).
-- **Reproduz tudo automaticamente:** plantações, ervas, árvores, flores, animais, peixes, estradas, decorações/construções (com rotação), aspersores, cercas, pisos e solo arado.
-- **Rotação em 90° (`R`)** e **colar com clique esquerdo do mouse** (sem acionar o plantio normal do clique enquanto o preview está ativo).
+### 3. Suíte de Construção e Organização (100% HUD Nativa)
+- **Copiar e Colar Áreas com Preview 3D (`F6` / Clique Esq. / `R`):**
+  - **Totalmente integrado à HUD oficial do jogo:** `WidgetActions` no rodapé, `WidgetPlayerMode` no topo e `WidgetCurrentItem` com dimensões, itens prontos/bloqueados e custo estimado em `FarmMoney`.
+  - **Seleção e Preview 3D no mapa:** perímetro tracejado azul expansível (`F6`), flash verde ao salvar e modelos 3D fantasmas (**verde** = válido, **vermelho** = bloqueado).
+  - **Reproduz tudo automaticamente:** plantações, ervas, árvores, flores, animais, peixes, estradas, decorações/construções (com rotação alinhada em 90° com `R`), aspersores, cercas, pisos e solo arado.
+- **Biblioteca de Blueprints Salvos em Disco (`G` / `F10`):**
+  - Pressione **`G`** durante o Preview 3D para dar um nome e salvar a área copiada em JSON (`BepInEx\config\UnlockHelper\Blueprints\*.json`).
+  - Pressione **`F10`** na fazenda para abrir a biblioteca paginada de presets salvos (reutilizáveis mesmo após fechar o jogo ou em outras fazendas), carregar direto para o Preview 3D ou excluir com confirmação nativa.
+- **Sobreposição de Alcance de Aspersores e Peões:**
+  - Ativa automaticamente ao segurar um **Aspersor** (`3×3`) ou **Peão** (`13×13`) na loja para posicionar: mostra a cobertura dos já colocados em **ciano**, a nova área em **verde-água** e sobreposições (2+ coberturas) em **âmbar/laranja**.
+- **Reciclar Área Retangular (`F4`):**
+  - `F4` no Canto A → caminhe até o Canto B (preview vermelho tracejado + quantidade de itens e reembolso normal do jogo no HUD nativo) → `F4` novamente abre o diálogo nativo **Sim/Não** antes de limpar toda a quadra (incluindo cercas, aspersores, itens e construções/decorações).
+  - **Segurança:** Casas, Minas, estruturas internas e construções parcialmente selecionadas são ignoradas automaticamente.
 
 ### 4. Replicar Configuração em Placas de Área Idênticas (`F5`)
 - Adiciona o **botão nativo `[F5] Replicar (X)`** diretamente no rodapé do menu **Configurar Área** (ao lado de **Voltar | Copiar**) em todas as placas delimitadoras (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.).
@@ -51,14 +59,17 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 | Tecla / Ação | Função |
 |---|---|
-| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (9 chaves independentes) |
+| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (12 chaves independentes em 2 páginas) |
+| **`F4`** (1ª / 2ª vez) | Seleciona Canto A → Canto B para **Reciclar Área** (preview vermelho + diálogo nativo com reembolso) |
 | **`F5`** (no menu da placa) | Replica a configuração atual para todas as placas idênticas na fazenda |
 | **`F6`** (1ª vez) | Marca o 1º canto da área a copiar (perímetro tracejado azul) |
 | **`F6`** (2ª vez) | Salva a área copiada (flash verde) e ativa o **Preview 3D** |
 | **Clique Esquerdo** | Confirma e cola os itens no local do Preview 3D |
 | **`R`** | Gira o blueprint em 90° no Preview 3D |
+| **`G`** (no Preview 3D) | Salva a área copiada atual como Preset permanente em disco |
 | **`F7`** | Reabre o preview da última área salva (ou cola) |
-| **`ESC`** | Sai do modo seleção / preview (sem abrir o menu de pausa junto) |
+| **`F10`** | Abre a biblioteca de Presets de Blueprints salvos em disco |
+| **`ESC`** | Sai do modo seleção / preview / reciclagem / presets (sem abrir pausa junto) |
 | **`F8`** | Mostra / oculta o overlay flutuante de desbloqueios |
 | **`F9`** | Minimiza / restaura o overlay flutuante |
 
@@ -85,7 +96,7 @@ FarmTogether2Mod/
 ├── dist/
 │   └── BepInEx/
 │       ├── plugins/UnlockHelper/
-│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.2.0)
+│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.3.0)
 │       └── config/
 │           └── com.unlockhelper.ft2.cfg       # Configuração padrão
 └── src/

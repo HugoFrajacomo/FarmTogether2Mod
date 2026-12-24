@@ -56,7 +56,7 @@ Caso prefira fazer tudo manualmente:
 
 ### 0. Mod Menu Nativo com Paginação (`ESC → Mods`)
 - Dentro da fazenda, pressione **`ESC`** para abrir o Menu de Pausa e clique em **`Mods`**.
-- As opções do menu de pausa são substituídas no próprio painel pelas **9 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
+- As opções do menu de pausa são substituídas no próprio painel pelas **12 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
   - `Indicadores na Loja`
   - `Ordenação na Loja`
   - `Aba "Desbloqueios"`
@@ -66,6 +66,9 @@ Caso prefira fazer tudo manualmente:
   - `Overlay Flutuante (F8)`
   - `Copiar e Colar Área (F6)`
   - `Replicar Placas (F5)`
+  - `Presets de Blueprints`
+  - `Alcance Aspersores/Peões`
+  - `Reciclar Área (F4)`
 - Todas as alterações têm **efeito imediato** e são salvas automaticamente. Clique em **`Voltar`** (ou pressione **`ESC`**) para retornar ao Menu de Pausa.
 
 ### 1. Loja e Progressão (Indicadores, Detalhes, Lucro/h e Missões)
@@ -94,9 +97,28 @@ Todo o fluxo é integrado à HUD nativa do jogo (barra de atalhos no rodapé, ba
    - Pressione **`R`** para rotacionar toda a área em 90° antes de colocar.
    - Dê **Clique Esquerdo do Mouse** para **colar** tudo automaticamente (plantações, árvores, flores, animais, peixes, estradas, construções/decorações, aspersores, cercas, pisos e solo arado).
    - O preview permanece ativo caso você queira "carimbar" várias cópias seguidas.
-5. Pressione **`ESC`** quando terminar (fecha apenas o modo Copiar/Colar, sem abrir o menu de pausa). Se quiser reutilizar a última área copiada depois, pressione **`F7`** (`[F7] Colar Área` aparece no rodapé).
+   - Pressione **`G`** no Preview 3D para salvar a área copiada em disco com um nome personalizado.
+   - Pressione **`ESC`** quando terminar (fecha apenas o modo Copiar/Colar, sem abrir o menu de pausa). Se quiser reutilizar a última área copiada depois, pressione **`F7`** (`[F7] Colar Área` aparece no rodapé).
 
-### 4. Replicar Configuração em Placas de Área Idênticas (`F5`)
+### 4. Biblioteca de Presets de Blueprints (`G` / `F10`)
+- Durante o **Preview 3D**, pressione **`G`** para abrir o campo de texto nativo, digitar um nome (ex.: `"Bloco 6x6 irrigado"`, `"Estrada com postes"`) e salvar em `BepInEx\config\UnlockHelper\Blueprints\*.json`.
+- A qualquer momento na fazenda (inclusive após fechar e reabrir o jogo ou em outras fazendas), pressione **`F10`** para abrir a biblioteca de presets:
+  - Clique em **Carregar** para abrir o preset diretamente no Preview 3D pronto para posicionar/girar/colar.
+  - Clique em **Excluir** para remover um preset com diálogo nativo de confirmação.
+  - Pressione **`ESC`** ou **`F10`** novamente para fechar.
+
+### 5. Sobreposição de Alcance de Aspersores e Peões
+- Basta selecionar um **Aspersor** (`3×3`) ou um **Peão** (`13×13`) na loja da fazenda para posicionar:
+  - A cobertura dos aspersores/peões já colocados próximos aparece em **ciano**;
+  - A nova área coberta pela posição atual aparece em **verde-água**;
+  - Tiles com **sobreposição (2 ou mais cobrindo o mesmo quadrado)** ficam destacados em **âmbar/laranja**, facilitando o alinhamento perfeito sem desperdício.
+
+### 6. Reciclar Área Retangular (`F4`)
+1. Vá até o primeiro canto da área que deseja limpar e pressione **`F4`** (perímetro vermelho tracejado + card nativo mostrando a quantidade de itens e o reembolso estimado).
+2. Caminhe até o canto oposto e pressione **`F4`** novamente para abrir o diálogo nativo **Sim/Não** com o reembolso total normal do jogo.
+3. Confirme (**Sim / Enter**) para reciclar plantações, árvores, flores, animais, lagos, estradas, aspersores, construções/decorações e cercas da quadra inteira (Casas, Minas, estruturas internas e construções parciais são protegidas automaticamente). Pressione **`ESC`** para cancelar a qualquer momento.
+
+### 7. Replicar Configuração em Placas de Área Idênticas (`F5`)
 Funciona com todas as placas delimitadoras de plantio (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.):
 1. Abra o menu **Configurar Área** em uma placa e ajuste **Largura**, **Profundidade**, **Plantar #1–#4**, **Exigir replantio** e **Apenas plantas de missões**.
 2. Clique no botão **`[F5] Replicar (X)`** no rodapé do menu (ao lado de **Voltar | Copiar**) ou pressione **`F5`**.
@@ -126,6 +148,9 @@ EnableShopQuestAlerts = true
 EnableUnlockOverlay = true
 EnableAreaCopyPaste = true
 EnableSignSync = true
+EnableBlueprintPresets = true
+EnableCoverageOverlay = true
+EnableAreaRecycle = true
 
 [Overlay]
 ShowOnStart = false

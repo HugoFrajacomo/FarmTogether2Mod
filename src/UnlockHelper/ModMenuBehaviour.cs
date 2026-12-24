@@ -268,7 +268,10 @@ public class ModMenuBehaviour : MonoBehaviour
             ("Alertas de Missão na Loja", Plugin.EnableShopQuestAlerts),
             ("Overlay Flutuante (F8)", Plugin.EnableUnlockOverlay),
             ("Copiar e Colar Área (F6)", Plugin.EnableAreaCopyPaste),
-            ("Replicar Placas (F5)", Plugin.EnableSignSync)
+            ("Replicar Placas (F5)", Plugin.EnableSignSync),
+            ("Presets de Blueprints", Plugin.EnableBlueprintPresets),
+            ("Alcance Aspersores/Peões", Plugin.EnableCoverageOverlay),
+            ("Reciclar Área (F4)", Plugin.EnableAreaRecycle)
         };
 
         float rowHeight = ComputeRowHeight(_modsButtonObj);

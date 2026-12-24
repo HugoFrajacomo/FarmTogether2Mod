@@ -17,6 +17,8 @@ public static class BlueprintHudBridge
     private const string ActCopyName = "UnlockHelper_ActCopy";
     private const string ActPasteName = "UnlockHelper_ActPaste";
     private const string ActRotateName = "UnlockHelper_ActRotate";
+    private const string ActSaveName = "UnlockHelper_ActSave";
+    private const string ActRecycleName = "UnlockHelper_ActRecycle";
     private const string ActCancelName = "UnlockHelper_ActCancel";
 
     private static WidgetPlayerMode _playerMode;
@@ -33,6 +35,8 @@ public static class BlueprintHudBridge
     private static GameObject _actCopy;
     private static GameObject _actPaste;
     private static GameObject _actRotate;
+    private static GameObject _actSave;
+    private static GameObject _actRecycle;
     private static GameObject _actCancel;
     private static int _lastActionsStateHash = -1;
 
@@ -76,8 +80,19 @@ public static class BlueprintHudBridge
 
         if (_inPlayerModeRefresh) return;
 
-        bool enabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
-        string bannerText = enabled ? BlueprintBehaviour.GetNativeModeBannerText() : null;
+        string bannerText = BlueprintBehaviour.GetExternalBannerText();
+
+        if (string.IsNullOrEmpty(bannerText) &&
+            (Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value))
+        {
+            bannerText = AreaRecycleBehaviour.GetNativeModeBannerText();
+        }
+
+        if (string.IsNullOrEmpty(bannerText) &&
+            (Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value))
+        {
+            bannerText = BlueprintBehaviour.GetNativeModeBannerText();
+        }
 
         if (!string.IsNullOrEmpty(bannerText))
         {
@@ -118,8 +133,13 @@ public static class BlueprintHudBridge
         if (widget == null) return true;
         _currentItem = widget;
 
-        bool enabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
-        if (!enabled || !BlueprintBehaviour.IsActiveMode)
+        bool copyEnabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
+        bool recycleEnabled = Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value;
+
+        bool showRecycle = recycleEnabled && AreaRecycleBehaviour.IsActive;
+        bool showCopyPaste = !showRecycle && copyEnabled && BlueprintBehaviour.IsActiveMode;
+
+        if (!showRecycle && !showCopyPaste)
         {
             if (_wasOverridingCurrentItem)
             {
@@ -140,7 +160,31 @@ public static class BlueprintHudBridge
             widget.CanvasEnabled = true;
             widget.ResetProgress();
 
-            if (BlueprintBehaviour.IsSelectingMode)
+            if (showRecycle)
+            {
+                var (sw, sh) = AreaRecycleBehaviour.GetSelectionDimensions();
+                var eval = AreaRecycleBehaviour.LastEval;
+                SetTmp(widget.NameLabel, $"<color=#B71C1C>Reciclar Área</color> ({sw} × {sh})");
+
+                widget.InfoEnabled = true;
+                if (eval != null)
+                {
+                    string info = eval.SkippedProtectedCount > 0
+                        ? $"<color=#C62828><b>Itens: {eval.RecyclableItemCount}</b></color>  •  Proteg.: {eval.SkippedProtectedCount}"
+                        : $"<color=#C62828><b>Itens: {eval.RecyclableItemCount}</b></color> ({sw * sh} tiles)";
+                    SetTmp(widget.InfoLabel, info);
+
+                    widget.ActionEnabled = true;
+                    SetTmp(widget.ActionLabel, $"Reembolso: {FormatMoneyNative(eval.TotalCoins, eval.TotalBills, eval.TotalMedals)}");
+                }
+                else
+                {
+                    SetTmp(widget.InfoLabel, $"{sw * sh} tiles selecionados");
+                    widget.ActionEnabled = true;
+                    SetTmp(widget.ActionLabel, "Ande até o outro canto e aperte F4");
+                }
+            }
+            else if (BlueprintBehaviour.IsSelectingMode)
             {
                 var (sw, sh) = BlueprintBehaviour.GetSelectionDimensions();
                 SetTmp(widget.NameLabel, $"Copiar Área ({sw} × {sh})");
@@ -201,21 +245,42 @@ public static class BlueprintHudBridge
             EnsureActionPrompts(wa);
             if (_actCopy == null) return;
 
-            bool modEnabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
+            bool copyEnabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
+            bool presetsEnabled = Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value;
+            bool recycleEnabled = Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value;
+
             var player = wa.Player;
             bool onFarm = player != null && player.IsInFarm && !player.IsBusy;
 
-            if (!modEnabled || !onFarm)
+            if (!onFarm || (!copyEnabled && !presetsEnabled && !recycleEnabled))
             {
                 SetActiveSafe(_actCopy, false);
                 SetActiveSafe(_actPaste, false);
                 SetActiveSafe(_actRotate, false);
+                SetActiveSafe(_actSave, false);
+                SetActiveSafe(_actRecycle, false);
                 SetActiveSafe(_actCancel, false);
                 RebuildIfStateChanged(wa, 0);
                 return;
             }
 
-            if (BlueprintBehaviour.IsSelectingMode)
+            if (recycleEnabled && AreaRecycleBehaviour.IsActive)
+            {
+                HideConflictingGameActions(wa);
+
+                SetPromptText(_actRecycle, "F4", "Confirmar Reciclagem");
+                SetPromptText(_actCancel, "ESC", "Cancelar");
+
+                SetActiveSafe(_actCopy, false);
+                SetActiveSafe(_actPaste, false);
+                SetActiveSafe(_actRotate, false);
+                SetActiveSafe(_actSave, false);
+                SetActiveSafe(_actRecycle, AreaRecycleBehaviour.IsSelecting);
+                SetActiveSafe(_actCancel, true);
+
+                RebuildIfStateChanged(wa, AreaRecycleBehaviour.IsSelecting ? 30 : 31);
+            }
+            else if (copyEnabled && BlueprintBehaviour.IsSelectingMode)
             {
                 HideConflictingGameActions(wa);
 
@@ -225,32 +290,38 @@ public static class BlueprintHudBridge
                 SetActiveSafe(_actCopy, true);
                 SetActiveSafe(_actPaste, false);
                 SetActiveSafe(_actRotate, false);
+                SetActiveSafe(_actSave, false);
+                SetActiveSafe(_actRecycle, false);
                 SetActiveSafe(_actCancel, true);
 
                 RebuildIfStateChanged(wa, 10);
             }
-            else if (BlueprintBehaviour.IsInPastePreview)
+            else if (copyEnabled && BlueprintBehaviour.IsInPastePreview)
             {
                 HideConflictingGameActions(wa);
 
                 SetPromptText(_actPaste, "Clique Esq.", "Colar");
                 SetPromptText(_actRotate, "R", "Girar 90°");
+                SetPromptText(_actSave, "G", "Salvar Preset");
                 SetPromptText(_actCopy, "F6", "Nova Cópia");
                 SetPromptText(_actCancel, "ESC", "Cancelar");
 
                 SetActiveSafe(_actPaste, true);
                 SetActiveSafe(_actRotate, true);
+                SetActiveSafe(_actSave, presetsEnabled);
                 SetActiveSafe(_actCopy, true);
+                SetActiveSafe(_actRecycle, false);
                 SetActiveSafe(_actCancel, true);
 
-                RebuildIfStateChanged(wa, 20);
+                RebuildIfStateChanged(wa, presetsEnabled ? 21 : 20);
             }
             else
             {
-                // Idle on farm: keep all normal game actions intact and append [F6] Copiar Área (+ [F7] Colar Área if saved)
-                bool hasSaved = BlueprintBehaviour.HasSavedBlueprint;
+                // Idle on farm: keep all normal game actions intact and append enabled construction tools
+                bool hasSaved = copyEnabled && BlueprintBehaviour.HasSavedBlueprint;
+
                 SetPromptText(_actCopy, "F6", "Copiar Área");
-                SetActiveSafe(_actCopy, true);
+                SetActiveSafe(_actCopy, copyEnabled);
 
                 if (hasSaved)
                 {
@@ -262,10 +333,31 @@ public static class BlueprintHudBridge
                     SetActiveSafe(_actPaste, false);
                 }
 
+                if (presetsEnabled)
+                {
+                    SetPromptText(_actSave, "F10", "Presets");
+                    SetActiveSafe(_actSave, true);
+                }
+                else
+                {
+                    SetActiveSafe(_actSave, false);
+                }
+
+                if (recycleEnabled)
+                {
+                    SetPromptText(_actRecycle, "F4", "Reciclar Área");
+                    SetActiveSafe(_actRecycle, true);
+                }
+                else
+                {
+                    SetActiveSafe(_actRecycle, false);
+                }
+
                 SetActiveSafe(_actRotate, false);
                 SetActiveSafe(_actCancel, false);
 
-                RebuildIfStateChanged(wa, hasSaved ? 2 : 1);
+                int idleHash = 100 + (copyEnabled ? 1 : 0) + (hasSaved ? 2 : 0) + (presetsEnabled ? 4 : 0) + (recycleEnabled ? 8 : 0);
+                RebuildIfStateChanged(wa, idleHash);
             }
         }
         catch (Exception ex)
@@ -286,6 +378,8 @@ public static class BlueprintHudBridge
         _actCopy = GetOrClonePrompt(template, parent, ActCopyName);
         _actPaste = GetOrClonePrompt(template, parent, ActPasteName);
         _actRotate = GetOrClonePrompt(template, parent, ActRotateName);
+        _actSave = GetOrClonePrompt(template, parent, ActSaveName);
+        _actRecycle = GetOrClonePrompt(template, parent, ActRecycleName);
         _actCancel = GetOrClonePrompt(template, parent, ActCancelName);
 
         _actionsOwner = wa;
@@ -371,16 +465,16 @@ public static class BlueprintHudBridge
         if (tmp != null) tmp.text = text;
     }
 
-    private static string FormatCostNative(PasteEvaluation eval)
+    internal static string FormatMoneyNative(long coins, long bills, long medals)
     {
-        if (eval == null || (eval.TotalCoins <= 0 && eval.TotalBills <= 0 && eval.TotalMedals <= 0))
+        if (coins <= 0 && bills <= 0 && medals <= 0)
         {
             return "Grátis";
         }
 
         try
         {
-            var fm = new FarmMoney(eval.TotalCoins, eval.TotalBills, eval.TotalMedals);
+            var fm = new FarmMoney(coins, bills, medals);
             var sb = new Il2CppSystem.Text.StringBuilder();
             fm.ToString(sb, false, default);
             string nativeStr = sb.ToString();
@@ -392,10 +486,16 @@ public static class BlueprintHudBridge
         catch { }
 
         string s = string.Empty;
-        if (eval.TotalCoins > 0) s += $"{eval.TotalCoins:N0} Ouro";
-        if (eval.TotalBills > 0) s += (s.Length > 0 ? " + " : "") + $"{eval.TotalBills:N0} Diam.";
-        if (eval.TotalMedals > 0) s += (s.Length > 0 ? " + " : "") + $"{eval.TotalMedals:N0} Med.";
+        if (coins > 0) s += $"{coins:N0} Ouro";
+        if (bills > 0) s += (s.Length > 0 ? " + " : "") + $"{bills:N0} Diam.";
+        if (medals > 0) s += (s.Length > 0 ? " + " : "") + $"{medals:N0} Med.";
         return s.Length > 0 ? s : "Grátis";
+    }
+
+    private static string FormatCostNative(PasteEvaluation eval)
+    {
+        if (eval == null) return "Grátis";
+        return FormatMoneyNative(eval.TotalCoins, eval.TotalBills, eval.TotalMedals);
     }
 
     private static void StripLocalizers(GameObject root)

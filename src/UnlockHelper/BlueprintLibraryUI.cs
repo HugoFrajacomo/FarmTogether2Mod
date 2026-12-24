@@ -1,0 +1,531 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.Attributes;
+using Logic.Farm;
+using Milkstone;
+using Milkstone.Game;
+using UnityEngine;
+
+namespace UnlockHelper;
+
+public class BlueprintLibraryUI : MonoBehaviour
+{
+    private const int VK_F10 = 0x79;
+    private const int VK_ESCAPE = 0x1B;
+    private const int ItemsPerPage = 7;
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    public BlueprintLibraryUI(IntPtr ptr) : base(ptr) { }
+
+    internal static BlueprintLibraryUI Instance { get; private set; }
+    internal static bool IsOpen => Instance != null && Instance._visible;
+    internal static bool ShouldBlockPause => IsOpen || (Instance != null && Time.unscaledTime < Instance._blockPauseUntil);
+
+    private bool _visible;
+    private int _page;
+    private float _blockPauseUntil;
+    private bool _acquiredBusy;
+    private LocalPlayer _busyPlayer;
+    private readonly List<BlueprintPresetSummary> _presets = new();
+
+    private bool _f10WasDown;
+    private bool _escWasDown;
+    private bool _guiErrorLogged;
+    private Il2CppSystem.Action<bool> _activeDeleteCallback;
+
+    private bool _stylesReady;
+    private Texture2D _texWoodOuter;
+    private Texture2D _texWoodInner;
+    private Texture2D _texHeader;
+    private Texture2D _texCard;
+    private Texture2D _texBtnLoad;
+    private Texture2D _texBtnLoadHover;
+    private Texture2D _texBtnDel;
+    private Texture2D _texBtnNeutral;
+
+    private GUIStyle _boxOuter;
+    private GUIStyle _boxInner;
+    private GUIStyle _boxHeader;
+    private GUIStyle _boxCard;
+    private GUIStyle _styleTitle;
+    private GUIStyle _styleName;
+    private GUIStyle _styleMeta;
+    private GUIStyle _styleEmpty;
+    private GUIStyle _styleBtnLoad;
+    private GUIStyle _styleBtnDel;
+    private GUIStyle _styleBtnNeutral;
+
+    private void Awake()
+    {
+        Instance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    private void Update()
+    {
+        if (Plugin.EnableBlueprintPresets != null && !Plugin.EnableBlueprintPresets.Value)
+        {
+            if (_visible) CloseInternal();
+            _f10WasDown = _escWasDown = false;
+            return;
+        }
+
+        if (FarmData.CurrentFarm == null)
+        {
+            if (_visible) CloseInternal();
+            return;
+        }
+
+        if (!Application.isFocused)
+        {
+            _f10WasDown = _escWasDown = false;
+            return;
+        }
+
+        bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+        bool esc = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+
+        var player = FindLocalPlayer();
+        bool busy = player == null || !player.IsInFarm || player.IsBusy || ModMenuBehaviour.IsOpen;
+
+        if (f10 && !_f10WasDown && (_visible || !busy))
+        {
+            if (_visible) CloseInternal();
+            else OpenInternal(player);
+        }
+        else if (esc && !_escWasDown && _visible)
+        {
+            CloseInternal();
+        }
+
+        _f10WasDown = f10;
+        _escWasDown = esc;
+    }
+
+    internal static void Close()
+    {
+        Instance?.CloseInternal();
+    }
+
+    internal static void PromptSaveCurrentBlueprint(AreaBlueprint bp)
+    {
+        if (bp == null) return;
+        if (Plugin.EnableBlueprintPresets != null && !Plugin.EnableBlueprintPresets.Value) return;
+
+        string defaultName = !string.IsNullOrWhiteSpace(bp.PresetName)
+            ? bp.PresetName
+            : $"Area {bp.Width}x{bp.Height}";
+
+        try
+        {
+            var pm = PanelManager.Instance;
+            if (pm != null)
+            {
+                var capturedBp = bp;
+                var cb = DelegateSupport.ConvertDelegate<PlatformInterface.TextInputResult>(
+                    new Action<bool, PlayerIndex, string>((isValid, _, text) =>
+                    {
+                        if (!isValid || string.IsNullOrWhiteSpace(text)) return;
+                        try
+                        {
+                            BlueprintLibrary.SavePreset(text, capturedBp);
+                            BlueprintBehaviour.ShowExternalBanner($"✓ Preset salvo: \"{text.Trim()}\"!", 2.5f);
+                            Instance?.ReloadList();
+                        }
+                        catch (Exception ex)
+                        {
+                            Plugin.Logger?.LogWarning($"Erro ao salvar preset: {ex.Message}");
+                        }
+                    }));
+
+                pm.ShowTextInput(
+                    "Salvar Preset",
+                    $"Digite um nome para esta área ({bp.Width}×{bp.Height} • {bp.TotalItemCount} itens):",
+                    defaultName,
+                    PlatformInterface.TextInputFlags.DefaultText,
+                    cb,
+                    32u);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Logger?.LogWarning($"ShowTextInput falhou, salvando com nome padrão: {ex.Message}");
+        }
+
+        // Fallback if ShowTextInput is unavailable
+        BlueprintLibrary.SavePreset(defaultName, bp);
+        BlueprintBehaviour.ShowExternalBanner($"✓ Preset salvo: \"{defaultName}\"!", 2.5f);
+        Instance?.ReloadList();
+    }
+
+    private void LateUpdate()
+    {
+        if (_visible)
+        {
+            ApplyCursorVisible(true);
+        }
+    }
+
+    [HideFromIl2Cpp]
+    private void OpenInternal(LocalPlayer player)
+    {
+        ReloadList();
+        _page = 0;
+        _visible = true;
+
+        try
+        {
+            if (player != null && !player.IsBusy)
+            {
+                player.Busy(LocalPlayer.BusyStates.Dialog_NoBlur);
+                _acquiredBusy = true;
+                _busyPlayer = player;
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Logger?.LogWarning($"BlueprintLibraryUI Busy erro: {ex.Message}");
+        }
+
+        ApplyCursorVisible(true);
+    }
+
+    [HideFromIl2Cpp]
+    private void CloseInternal()
+    {
+        if (!_visible) return;
+        _visible = false;
+        _blockPauseUntil = Time.unscaledTime + 0.25f;
+
+        ApplyCursorVisible(false);
+
+        if (_acquiredBusy)
+        {
+            _acquiredBusy = false;
+            try
+            {
+                var p = _busyPlayer ?? FindLocalPlayer();
+                if (p != null && p.IsBusy && p.BusyState == LocalPlayer.BusyStates.Dialog_NoBlur)
+                {
+                    p.Resume();
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Logger?.LogWarning($"BlueprintLibraryUI Resume erro: {ex.Message}");
+            }
+            _busyPlayer = null;
+        }
+    }
+
+    [HideFromIl2Cpp]
+    private static void ApplyCursorVisible(bool visible)
+    {
+        try
+        {
+            var gi = GameInit.Instance;
+            if (gi != null)
+            {
+                gi.ShowCursor = visible;
+                if (visible)
+                {
+                    gi.CursorLockMode = CursorLockMode.None;
+                }
+            }
+        }
+        catch { }
+
+        if (visible)
+        {
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+        }
+    }
+
+    [HideFromIl2Cpp]
+    private void ReloadList()
+    {
+        _presets.Clear();
+        _presets.AddRange(BlueprintLibrary.ListPresets());
+        int totalPages = Math.Max(1, (_presets.Count + ItemsPerPage - 1) / ItemsPerPage);
+        if (_page >= totalPages) _page = totalPages - 1;
+    }
+
+    private void OnGUI()
+    {
+        if (!_visible || FarmData.CurrentFarm == null) return;
+
+        try
+        {
+            DrawLibraryWindow();
+        }
+        catch (Exception ex)
+        {
+            if (!_guiErrorLogged)
+            {
+                _guiErrorLogged = true;
+                Plugin.Logger?.LogError($"BlueprintLibraryUI OnGUI erro: {ex}");
+            }
+        }
+    }
+
+    [HideFromIl2Cpp]
+    private void DrawLibraryWindow()
+    {
+        EnsureStyles();
+
+        int totalPages = Math.Max(1, (_presets.Count + ItemsPerPage - 1) / ItemsPerPage);
+        _page = Math.Clamp(_page, 0, totalPages - 1);
+
+        float w = 500f;
+        float h = 440f;
+        float x = (Screen.width - w) * 0.5f;
+        float y = (Screen.height - h) * 0.5f;
+
+        // Warm wooden frame matching Farm Together 2's palette
+        GUI.Box(new Rect(x - 4f, y - 4f, w + 8f, h + 8f), GUIContent.none, _boxOuter);
+        GUI.Box(new Rect(x, y, w, h), GUIContent.none, _boxInner);
+        GUI.Box(new Rect(x, y, w, 38f), GUIContent.none, _boxHeader);
+
+        string title = totalPages > 1
+            ? $"PRESETS DE BLUEPRINTS ({_page + 1}/{totalPages})"
+            : "PRESETS DE BLUEPRINTS";
+        GUI.Label(new Rect(x + 12f, y, w - 50f, 38f), GUIContent.Temp(title), _styleTitle);
+
+        if (GUI.Button(new Rect(x + w - 34f, y + 6f, 26f, 26f), GUIContent.Temp("X"), _styleBtnNeutral))
+        {
+            CloseInternal();
+            return;
+        }
+
+        // Top action: Save currently copied blueprint if one exists
+        float cy = y + 46f;
+        var currentBp = BlueprintBehaviour.ActiveBlueprint;
+        if (currentBp != null)
+        {
+            string saveBtnText = $"Salvar área copiada atual ({currentBp.Width}×{currentBp.Height} • {currentBp.TotalItemCount} itens)";
+            if (GUI.Button(new Rect(x + 12f, cy, w - 24f, 28f), GUIContent.Temp(saveBtnText), _styleBtnLoad))
+            {
+                CloseInternal();
+                PromptSaveCurrentBlueprint(currentBp);
+                return;
+            }
+            cy += 36f;
+        }
+
+        if (_presets.Count == 0)
+        {
+            GUI.Label(new Rect(x + 20f, y + 170f, w - 40f, 54f),
+                GUIContent.Temp("Nenhum preset salvo ainda.\nCopie uma área com F6 e pressione G no Preview para salvar!"),
+                _styleEmpty);
+        }
+        else
+        {
+            int start = _page * ItemsPerPage;
+            int end = Math.Min(_presets.Count, start + ItemsPerPage);
+
+            for (int i = start; i < end; i++)
+            {
+                var p = _presets[i];
+                Rect row = new Rect(x + 12f, cy, w - 24f, 40f);
+                GUI.Box(row, GUIContent.none, _boxCard);
+
+                GUI.Label(new Rect(row.x + 10f, row.y + 3f, row.width - 176f, 18f),
+                    GUIContent.Temp(p.Name), _styleName);
+                GUI.Label(new Rect(row.x + 10f, row.y + 20f, row.width - 176f, 16f),
+                    GUIContent.Temp($"{p.Width} × {p.Height}  •  {p.ItemCount} itens"), _styleMeta);
+
+                if (GUI.Button(new Rect(row.x + row.width - 160f, row.y + 7f, 82f, 26f), GUIContent.Temp("Carregar"), _styleBtnLoad))
+                {
+                    var loaded = BlueprintLibrary.LoadPreset(p.FilePath);
+                    if (loaded != null)
+                    {
+                        CloseInternal();
+                        BlueprintBehaviour.LoadBlueprintIntoPreview(loaded, p.Name);
+                        return;
+                    }
+                }
+
+                if (GUI.Button(new Rect(row.x + row.width - 72f, row.y + 7f, 64f, 26f), GUIContent.Temp("Excluir"), _styleBtnDel))
+                {
+                    ConfirmDeletePreset(p);
+                    return;
+                }
+
+                cy += 44f;
+            }
+        }
+
+        // Bottom pagination + close row
+        float navY = y + h - 38f;
+        if (totalPages > 1)
+        {
+            if (GUI.Button(new Rect(x + 12f, navY, 100f, 26f), GUIContent.Temp("◀ Anterior"), _styleBtnNeutral) && _page > 0)
+            {
+                _page--;
+            }
+            if (GUI.Button(new Rect(x + w - 112f, navY, 100f, 26f), GUIContent.Temp("Próxima ▶"), _styleBtnNeutral) && _page < totalPages - 1)
+            {
+                _page++;
+            }
+        }
+
+        if (GUI.Button(new Rect(x + (w - 130f) * 0.5f, navY, 130f, 26f), GUIContent.Temp("Fechar (ESC)"), _styleBtnNeutral))
+        {
+            CloseInternal();
+        }
+    }
+
+    [HideFromIl2Cpp]
+    private void ConfirmDeletePreset(BlueprintPresetSummary preset)
+    {
+        if (preset == null) return;
+
+        try
+        {
+            var pm = PanelManager.Instance;
+            if (pm != null)
+            {
+                CloseInternal();
+                var captured = preset;
+                _activeDeleteCallback = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(confirmed =>
+                {
+                    _activeDeleteCallback = null;
+                    if (!confirmed) return;
+                    if (BlueprintLibrary.DeletePreset(captured.FilePath))
+                    {
+                        BlueprintBehaviour.ShowExternalBanner($"Preset excluído: \"{captured.Name}\"", 2.5f);
+                        ReloadList();
+                    }
+                }));
+
+                pm.ShowDialog(
+                    "Excluir Preset",
+                    $"Deseja realmente excluir o preset \"{preset.Name}\"?",
+                    false,
+                    _activeDeleteCallback);
+                return;
+            }
+        }
+        catch { }
+
+        BlueprintLibrary.DeletePreset(preset.FilePath);
+        ReloadList();
+    }
+
+    [HideFromIl2Cpp]
+    private static LocalPlayer FindLocalPlayer()
+    {
+        try { return UnityEngine.Object.FindObjectOfType<LocalPlayer>(); }
+        catch { return null; }
+    }
+
+    [HideFromIl2Cpp]
+    private void EnsureStyles()
+    {
+        if (_stylesReady && _texWoodInner != null) return;
+
+        // Warm Farm Together 2 wood & parchment palette
+        _texWoodOuter = MakeTex(new Color(0.38f, 0.21f, 0.10f, 0.98f));
+        _texWoodInner = MakeTex(new Color(0.54f, 0.33f, 0.17f, 0.96f));
+        _texHeader = MakeTex(new Color(0.42f, 0.24f, 0.12f, 0.98f));
+        _texCard = MakeTex(new Color(0.95f, 0.89f, 0.74f, 0.97f));
+        _texBtnLoad = MakeTex(new Color(0.20f, 0.56f, 0.28f, 0.98f));
+        _texBtnLoadHover = MakeTex(new Color(0.26f, 0.66f, 0.34f, 1.0f));
+        _texBtnDel = MakeTex(new Color(0.72f, 0.22f, 0.18f, 0.96f));
+        _texBtnNeutral = MakeTex(new Color(0.44f, 0.26f, 0.13f, 0.98f));
+
+        _boxOuter = MakeBox(_texWoodOuter);
+        _boxInner = MakeBox(_texWoodInner);
+        _boxHeader = MakeBox(_texHeader);
+        _boxCard = MakeBox(_texCard);
+
+        _styleTitle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        _styleTitle.normal.textColor = new Color(1.0f, 0.95f, 0.84f);
+
+        _styleName = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip
+        };
+        _styleName.normal.textColor = new Color(0.18f, 0.11f, 0.06f);
+
+        _styleMeta = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 11,
+            clipping = TextClipping.Clip
+        };
+        _styleMeta.normal.textColor = new Color(0.38f, 0.25f, 0.14f);
+
+        _styleEmpty = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            wordWrap = true
+        };
+        _styleEmpty.normal.textColor = new Color(0.98f, 0.92f, 0.80f);
+
+        _styleBtnLoad = MakeButtonStyle(_texBtnLoad, _texBtnLoadHover, Color.white);
+        _styleBtnDel = MakeButtonStyle(_texBtnDel, _texBtnDel, Color.white);
+        _styleBtnNeutral = MakeButtonStyle(_texBtnNeutral, _texWoodOuter, new Color(1.0f, 0.95f, 0.84f));
+
+        _stylesReady = true;
+    }
+
+    [HideFromIl2Cpp]
+    private static GUIStyle MakeButtonStyle(Texture2D normal, Texture2D hover, Color textColor)
+    {
+        var s = new GUIStyle(GUI.skin.button)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(4, 4, 2, 2)
+        };
+        s.normal.background = normal;
+        s.hover.background = hover;
+        s.active.background = hover;
+        s.normal.textColor = textColor;
+        s.hover.textColor = textColor;
+        return s;
+    }
+
+    [HideFromIl2Cpp]
+    private static GUIStyle MakeBox(Texture2D tex)
+    {
+        var s = new GUIStyle
+        {
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0),
+            border = new RectOffset(0, 0, 0, 0)
+        };
+        s.normal.background = tex;
+        return s;
+    }
+
+    [HideFromIl2Cpp]
+    private static Texture2D MakeTex(Color color)
+    {
+        var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+        tex.hideFlags = HideFlags.HideAndDontSave;
+        tex.SetPixel(0, 0, color);
+        tex.Apply();
+        return tex;
+    }
+}

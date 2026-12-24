@@ -12,6 +12,7 @@ public class BlueprintBehaviour : MonoBehaviour
     private const int VK_LBUTTON = 0x01;
     private const int VK_F6 = 0x75;
     private const int VK_F7 = 0x76;
+    private const int VK_G = 0x47;
     private const int VK_R = 0x52;
     private const int VK_ESCAPE = 0x1B;
 
@@ -72,6 +73,7 @@ public class BlueprintBehaviour : MonoBehaviour
     private bool _lmbWasDown;
     private bool _f6WasDown;
     private bool _f7WasDown;
+    private bool _gWasDown;
     private bool _rWasDown;
     private bool _escWasDown;
 
@@ -96,6 +98,48 @@ public class BlueprintBehaviour : MonoBehaviour
         int sw = Math.Min(AreaBlueprint.MaxSelectionSpan, Math.Abs(cur._TileX - Instance._cornerA._TileX) + 1);
         int sh = Math.Min(AreaBlueprint.MaxSelectionSpan, Math.Abs(cur._TileY - Instance._cornerA._TileY) + 1);
         return (sw, sh);
+    }
+
+    internal static string GetExternalBannerText()
+    {
+        if (Instance == null) return null;
+        if (!string.IsNullOrEmpty(Instance._bannerConfirmMessage) &&
+            Time.unscaledTime < Instance._bannerConfirmExpireTime)
+        {
+            return Instance._bannerConfirmMessage;
+        }
+        return null;
+    }
+
+    internal static void ShowExternalBanner(string msg, float durationSeconds)
+    {
+        Instance?.ShowNativeBanner(msg, durationSeconds);
+    }
+
+    internal static void CancelFromExternal()
+    {
+        if (Instance != null && Instance._mode != BuilderMode.Idle)
+        {
+            Instance.CancelMode();
+        }
+    }
+
+    internal static void LoadBlueprintIntoPreview(AreaBlueprint bp, string presetName)
+    {
+        if (Instance == null || bp == null) return;
+        if (Plugin.EnableAreaCopyPaste != null && !Plugin.EnableAreaCopyPaste.Value)
+        {
+            Instance.ShowNativeBanner("Ative 'Copiar e Colar Área' no menu Mods para usar presets", 3.0f);
+            return;
+        }
+
+        AreaRecycleBehaviour.CancelFromExternal();
+        Instance._blueprint = bp;
+        Instance._rotation = 0;
+        Instance._mode = BuilderMode.PastePreview;
+        Instance._pasteReadyTime = Time.unscaledTime + 0.35f;
+        Instance.ForcePreviewRefresh();
+        Instance.ShowNativeBanner($"✓ Preset carregado: \"{presetName}\" ({bp.Width}×{bp.Height})!", 2.5f);
     }
 
     internal static string GetNativeModeBannerText()
@@ -128,16 +172,25 @@ public class BlueprintBehaviour : MonoBehaviour
     {
         if (Plugin.EnableAreaCopyPaste != null && !Plugin.EnableAreaCopyPaste.Value)
         {
-            if (_mode != BuilderMode.Idle || _hadBannerActive)
+            if (_mode != BuilderMode.Idle)
             {
-                _bannerConfirmMessage = null;
-                _bannerConfirmExpireTime = 0f;
-                _hadBannerActive = false;
                 CancelMode();
                 BlueprintHudBridge.RequestHudRefresh();
             }
             IsInPastePreview = false;
-            _lmbWasDown = _f6WasDown = _f7WasDown = _rWasDown = _escWasDown = false;
+            _lmbWasDown = _f6WasDown = _f7WasDown = _gWasDown = _rWasDown = _escWasDown = false;
+
+            // Keep temporary confirmation banner timer alive for BlueprintLibraryUI / AreaRecycleBehaviour
+            bool extBannerNow = !string.IsNullOrEmpty(_bannerConfirmMessage) && Time.unscaledTime < _bannerConfirmExpireTime;
+            if (_hadBannerActive && !extBannerNow)
+            {
+                _hadBannerActive = false;
+                BlueprintHudBridge.RequestHudRefresh();
+            }
+            else if (extBannerNow)
+            {
+                _hadBannerActive = true;
+            }
             return;
         }
 
@@ -235,25 +288,35 @@ public class BlueprintBehaviour : MonoBehaviour
     {
         if (!Application.isFocused)
         {
-            _lmbWasDown = _f6WasDown = _f7WasDown = _rWasDown = _escWasDown = false;
+            _lmbWasDown = _f6WasDown = _f7WasDown = _gWasDown = _rWasDown = _escWasDown = false;
             return;
         }
 
         bool lmb = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
         bool f6 = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
         bool f7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
+        bool g = (GetAsyncKeyState(VK_G) & 0x8000) != 0;
         bool r = (GetAsyncKeyState(VK_R) & 0x8000) != 0;
         bool esc = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
 
-        bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen;
+        bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen;
 
         if (canAct && f6 && !_f6WasDown)
         {
+            AreaRecycleBehaviour.CancelFromExternal();
             OnPressF6(farm, player);
         }
         if (canAct && f7 && !_f7WasDown)
         {
+            AreaRecycleBehaviour.CancelFromExternal();
             OnPressF7(farm, player);
+        }
+        if (canAct && g && !_gWasDown &&
+            _mode == BuilderMode.PastePreview &&
+            _blueprint != null &&
+            (Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value))
+        {
+            BlueprintLibraryUI.PromptSaveCurrentBlueprint(_blueprint);
         }
         if (canAct && r && !_rWasDown && _mode == BuilderMode.PastePreview)
         {
@@ -281,6 +344,7 @@ public class BlueprintBehaviour : MonoBehaviour
         _lmbWasDown = lmb;
         _f6WasDown = f6;
         _f7WasDown = f7;
+        _gWasDown = g;
         _rWasDown = r;
         _escWasDown = esc;
     }

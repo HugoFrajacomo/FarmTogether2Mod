@@ -12,12 +12,12 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.unlockhelper.ft2";
     public const string PluginName = "Farm Together 2 Unlock Helper";
-    public const string PluginVersion = "1.2.0";
+    public const string PluginVersion = "1.3.0";
 
     internal static Plugin Instance;
     internal static ManualLogSource Logger;
 
-    // 9 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
+    // 12 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
     internal static ConfigEntry<bool> EnableShopBadges;
     internal static ConfigEntry<bool> EnableShopSortPriority;
     internal static ConfigEntry<bool> EnableShopUnlocksTab;
@@ -27,6 +27,9 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> EnableUnlockOverlay;
     internal static ConfigEntry<bool> EnableAreaCopyPaste;
     internal static ConfigEntry<bool> EnableSignSync;
+    internal static ConfigEntry<bool> EnableBlueprintPresets;
+    internal static ConfigEntry<bool> EnableCoverageOverlay;
+    internal static ConfigEntry<bool> EnableAreaRecycle;
 
     // Extra overlay default preferences
     internal static ConfigEntry<bool> ShowOnStart;
@@ -100,6 +103,24 @@ public class Plugin : BasePlugin
             true,
             "Habilitar o botão [F5] Replicar em placas de área idênticas.");
 
+        EnableBlueprintPresets = Config.Bind(
+            "Mods",
+            "EnableBlueprintPresets",
+            true,
+            "Habilitar a biblioteca de Presets de Blueprints salvos em disco (G no Preview / F10 na fazenda).");
+
+        EnableCoverageOverlay = Config.Bind(
+            "Mods",
+            "EnableCoverageOverlay",
+            true,
+            "Mostrar sobreposição de alcance ao segurar Aspersores ou Peões para posicionar.");
+
+        EnableAreaRecycle = Config.Bind(
+            "Mods",
+            "EnableAreaRecycle",
+            true,
+            "Habilitar a ferramenta de Reciclar Área Retangular com preview e confirmação (F4).");
+
         DefaultOnlyCurrentSeason = Config.Bind(
             "Filtros",
             "OnlyCurrentSeason",
@@ -114,6 +135,9 @@ public class Plugin : BasePlugin
 
         AddComponent<OverlayBehaviour>();
         AddComponent<BlueprintBehaviour>();
+        AddComponent<BlueprintLibraryUI>();
+        AddComponent<CoverageOverlayBehaviour>();
+        AddComponent<AreaRecycleBehaviour>();
         AddComponent<SignSyncBehaviour>();
         AddComponent<ModMenuBehaviour>();
 
