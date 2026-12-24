@@ -1,0 +1,139 @@
+# Tutorial Completo — Farm Together 2 Unlock Helper & Area Copy-Paste Mod
+
+Este guia explica passo a passo como **instalar**, **usar**, **configurar**, **compilar** e **desinstalar** o mod no **Farm Together 2 (PC / Steam)**.
+
+---
+
+## 📋 Pré-requisitos
+
+- **Farm Together 2** instalado no Windows via Steam (versão x64 / Unity IL2CPP).
+- Conexão com a internet apenas na primeira instalação (para baixar o **BepInEx 6 IL2CPP** e gerar os arquivos de interoperabilidade).
+
+---
+
+## ⚡ Método 1: Instalação Automática (Recomendado)
+
+1. No GitHub, clique em **Code → Download ZIP** e extraia a pasta do repositório no seu PC.
+2. Abra a pasta extraída e dê duplo clique em **`instalar.bat`**.
+3. O instalador vai:
+   - Procurar automaticamente a pasta do *Farm Together 2* em todas as suas bibliotecas da Steam (se não achar, basta colar o caminho da pasta do jogo).
+   - Baixar e extrair a versão oficial mais recente do **BepInEx 6 (Unity IL2CPP win-x64)** caso ainda não esteja instalado.
+   - Copiar `UnlockHelper.dll` para `BepInEx\plugins\UnlockHelper\` e a configuração padrão para `BepInEx\config\`.
+4. **Abra o Farm Together 2 pela Steam.**
+   - Na **primeira vez** que o jogo abrir com o BepInEx, o carregamento pode demorar cerca de **20 a 40 segundos a mais** enquanto o BepInEx gera a pasta `BepInEx\interop`. Nas próximas vezes, o jogo abre na velocidade normal.
+
+---
+
+## 🛠️ Método 2: Instalação Manual
+
+Caso prefira fazer tudo manualmente:
+
+### Passo 1 — Localizar a pasta do jogo
+1. Na Steam, clique com o botão direito em **Farm Together 2**.
+2. Vá em **Gerenciar → Explorar arquivos locais**.
+3. Você verá o arquivo `FarmTogether2.exe`. Essa é a **pasta raiz do jogo**.
+
+### Passo 2 — Instalar o BepInEx 6 (IL2CPP win-x64)
+1. Acesse o portal oficial de builds do BepInEx:  
+   https://builds.bepinex.dev/projects/bepinex_be
+2. Baixe o arquivo mais recente com o nome no formato:  
+   `BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.XXX+XXXXXXX.zip`  
+   > ⚠️ **Importante:** Não use o BepInEx 5 nem versões Mono. O *Farm Together 2* usa **Unity IL2CPP 64-bit**.
+3. Extraia **todo o conteúdo** do ZIP diretamente dentro da **pasta raiz do jogo** (ao lado de `FarmTogether2.exe`).  
+   Você deve ver `winhttp.dll`, `doorstop_config.ini`, `dotnet/` e `BepInEx/` na raiz.
+4. Abra o jogo pela Steam uma vez até o menu principal e feche (isso cria a pasta `BepInEx\plugins` e `BepInEx\interop`).
+
+### Passo 3 — Instalar o Mod
+1. Copie a pasta `dist\BepInEx\plugins\UnlockHelper` deste repositório para dentro de:  
+   `<Pasta do Jogo>\BepInEx\plugins\UnlockHelper\`
+2. (Opcional) Copie `dist\BepInEx\config\com.unlockhelper.ft2.cfg` para:  
+   `<Pasta do Jogo>\BepInEx\config\com.unlockhelper.ft2.cfg`
+3. Abra o **Farm Together 2** pela Steam e aproveite!
+
+---
+
+## 🎮 Como Usar no Jogo
+
+### 1. Indicadores e Aba de Desbloqueios na Loja
+- Abra a **Loja da Fazenda** normalmente:
+  - Todos os itens que ainda precisam subir de nível para desbloquear outro item exibem **`[Nv.Atual/Alvo]`** em preto e negrito (ex.: `[Nv.17/20]`).
+  - Dentro de cada categoria normal (Plantações, Árvores, Flores, Animais, Peixes, Ervas), esses itens aparecem **primeiro no topo da lista**.
+  - Na última aba da loja, clique em **`Desbloqueios`** para ver todos esses itens reunidos, **separados apenas por estação** (Estação atual → Todas as estações → Próximas estações).
+
+### 2. Overlay Flutuante de Desbloqueios (`F8`)
+- Pressione **`F8`** dentro da fazenda para abrir ou fechar o painel flutuante.
+- Pressione **`F9`** para minimizar o painel para uma barra fina.
+- Arraste pela barra superior para posicionar onde preferir e use o scroll do mouse (ou `▲ Anterior` / `Próximo ▼`) para navegar.
+- Filtre por categoria, **Estação atual**, **Já liberados** e alterne a ordenação entre **Mais perto de desbloquear** e **Não plantados primeiro**.
+
+### 3. Copiar e Colar Áreas com Preview 3D (`F6` / Clique Esquerdo / `R`)
+1. Vá até o **primeiro canto** da área que deseja copiar e pressione **`F6`**.
+   - Um **perímetro tracejado azul** aparecerá no quadrado atual.
+2. **Ande até o canto oposto** — o perímetro azul vai se expandir em tempo real acompanhando a seleção (até `35×35` tiles).
+3. Pressione **`F6` novamente** para copiar a área.
+   - Um **flash verde** confirmará visualmente a área salva e o modo **Preview 3D** abrirá automaticamente.
+4. **Ande até o novo local** onde deseja reproduzir a construção:
+   - O preview 3D acompanha seus passos mostrando os itens em **verde** (prontos para colar) ou **vermelho** (bloqueados por espaço, chunk travado, fora de estação ou sem saldo).
+   - No painel superior você vê o **custo total estimado** e pode ativar/desativar **Aspersores**, **Cercas**, **Pisos** e **Arar solo**.
+   - Pressione **`R`** (ou clique em **Girar 90°**) para rotacionar toda a área antes de colocar.
+   - Dê **Clique Esquerdo do Mouse** em qualquer lugar fora do painel para **colar**!
+   - O preview permanece ativo caso você queira "carimbar" várias cópias seguidas.
+5. Pressione **`ESC`** quando terminar. Se quiser reutilizar a última área copiada depois, basta pressionar **`F7`**.
+
+---
+
+## ⚙️ Configuração (`com.unlockhelper.ft2.cfg`)
+
+Após rodar o jogo uma vez, você pode editar as opções em:  
+`<Pasta do Jogo>\BepInEx\config\com.unlockhelper.ft2.cfg`
+
+```ini
+[Filtros]
+OnlyCurrentSeason = true
+OnlyUnlockedSources = true
+
+[Loja]
+EnableShopBadges = true
+
+[Overlay]
+ShowOnStart = false
+```
+
+---
+
+## 💻 Compilando a partir do Código-Fonte (Opcional)
+
+Se quiser modificar e recompilar o mod você mesmo:
+
+1. Instale o [.NET 6.0 SDK](https://dotnet.microsoft.com/download/dotnet/6.0).
+2. Certifique-se de que o **BepInEx 6 IL2CPP** já foi inicializado pelo menos uma vez no jogo (para que as DLLs existam em `BepInEx\core` e `BepInEx\interop`).
+3. No PowerShell, dentro da pasta `src\UnlockHelper`, execute:
+
+```powershell
+dotnet build -c Release -p:GameDir="C:\Program Files (x86)\Steam\steamapps\common\Farm Together 2"
+```
+
+*(Substitua o caminho em `GameDir` pela pasta onde o seu Farm Together 2 está instalado.)*
+
+A DLL compilada será gerada em `src\UnlockHelper\bin\Release\UnlockHelper.dll` — copie-a para `<Pasta do Jogo>\BepInEx\plugins\UnlockHelper\UnlockHelper.dll` com o jogo fechado.
+
+---
+
+## 🧹 Como Desinstalar
+
+- **Remover apenas este mod:** apague a pasta `<Pasta do Jogo>\BepInEx\plugins\UnlockHelper`.
+- **Remover completamente o BepInEx e todos os mods:** apague da pasta raiz do jogo os itens:
+  - `BepInEx/`
+  - `dotnet/`
+  - `winhttp.dll`
+  - `doorstop_config.ini`
+  - `.doorstop_version`
+  - `changelog.txt`
+
+---
+
+## ❓ Solução de Problemas
+
+- **O jogo fechou ou o mod não carregou após uma atualização do Farm Together 2:** apague a pasta `BepInEx\interop` e abra o jogo novamente para o BepInEx regenerar as referências da nova versão.
+- **Erro ao copiar `UnlockHelper.dll`:** certifique-se de que o *Farm Together 2* está totalmente fechado antes de substituir a DLL.
+- **Consultar logs de erro:** verifique o arquivo `<Pasta do Jogo>\BepInEx\LogOutput.log`.
