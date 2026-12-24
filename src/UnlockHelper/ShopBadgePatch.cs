@@ -255,6 +255,24 @@ public static class ShopBadgePatch
         return true;
     }
 
+    // 10. Track open LimitCropsBuildingPanel ("Configurar Área" on signs) for identical-sign sync
+    [HarmonyPatch(typeof(_UI.Game.LimitCropsBuildingPanel), nameof(_UI.Game.LimitCropsBuildingPanel.Init))]
+    [HarmonyPostfix]
+    public static void LimitCropsPanel_Init_Postfix(_UI.Game.LimitCropsBuildingPanel __instance)
+    {
+        SignSyncBehaviour.ActivePanel = __instance;
+    }
+
+    [HarmonyPatch(typeof(_UI.Game.LimitCropsBuildingPanel), nameof(_UI.Game.LimitCropsBuildingPanel.ActionBack))]
+    [HarmonyPostfix]
+    public static void LimitCropsPanel_ActionBack_Postfix(_UI.Game.LimitCropsBuildingPanel __instance)
+    {
+        if (SignSyncBehaviour.ActivePanel == __instance)
+        {
+            SignSyncBehaviour.ActivePanel = null;
+        }
+    }
+
     private static void PromoteUnlockItemsToFront(List<ItemDefinition> items)
     {
         var unlockNow = new List<ItemDefinition>();

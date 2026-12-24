@@ -80,6 +80,12 @@ Caso prefira fazer tudo manualmente:
    - O preview permanece ativo caso você queira "carimbar" várias cópias seguidas.
 5. Pressione **`ESC`** quando terminar. Se quiser reutilizar a última área copiada depois, basta pressionar **`F7`**.
 
+### 4. Replicar Configuração em Placas de Área Idênticas (`F5`)
+Funciona com todas as placas delimitadoras de plantio (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.):
+1. Abra o menu **Configurar Área** em uma placa e ajuste **Largura**, **Profundidade**, **Plantar #1–#4**, **Exigir replantio** e **Apenas plantas de missões**.
+2. Clique no botão **`[F5] Replicar (X)`** no rodapé do menu (ao lado de **Voltar | Copiar**) ou pressione **`F5`**.
+3. A configuração será enviada automaticamente para **todas as placas exatamente iguais** na fazenda (por exemplo, de *Placa Zen com Luz* para todas as outras *Placas Zen com Luz*, sem alterar nenhuma *Placa Assustadora com Luz* ou outro modelo).
+
 ---
 
 ## ⚙️ Configuração (`com.unlockhelper.ft2.cfg`)

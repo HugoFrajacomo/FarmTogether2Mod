@@ -21,12 +21,17 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) focado em qualidade de vida para
 - **Suporte completo:** reproduz plantações, ervas, árvores, flores, animais, peixes, estradas, decorações/construções (com rotação), aspersores, cercas, pisos e solo arado.
 - **Rotação em 90° (`R`)** e **colar com clique esquerdo do mouse** (bloqueando temporariamente a ação normal do clique para não plantar itens acidentalmente).
 
+### 3. Replicar Configuração em Placas de Área Idênticas (`F5`)
+- Adiciona um **botão nativo `[F5] Replicar (X)`** diretamente no rodapé do menu **Configurar Área** (ao lado de **Voltar | Copiar**) em todas as placas delimitadoras (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.).
+- Replica **Largura, Profundidade, Plantar #1–#4, Exigir replantio e Apenas plantas de missões** para **todas as placas idênticas** da fazenda, sem afetar placas de outros modelos.
+
 ---
 
 ## ⌨️ Atalhos no Jogo
 
 | Tecla / Ação | Função |
 |---|---|
+| **`F5`** (no menu da placa) | Replica a configuração atual para todas as placas idênticas na fazenda |
 | **`F6`** (1ª vez) | Marca o 1º canto da área a copiar (perímetro tracejado azul) |
 | **`F6`** (2ª vez) | Salva a área copiada (flash verde) e ativa o **Preview 3D** |
 | **Clique Esquerdo** | Confirma e cola os itens no local do Preview 3D |

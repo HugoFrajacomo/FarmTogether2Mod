@@ -52,6 +52,7 @@ public class Plugin : BasePlugin
 
         AddComponent<OverlayBehaviour>();
         AddComponent<BlueprintBehaviour>();
+        AddComponent<SignSyncBehaviour>();
 
         try
         {
