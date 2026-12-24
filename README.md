@@ -10,7 +10,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ### 1. Mod Menu Nativo com Paginação no Menu de Pausa (`ESC → Mods`)
 - Botão nativo **`Mods`** integrado diretamente no **Menu de Pausa (`ESC`)** com troca *in-place* no próprio painel (perfeitamente alinhado em 16:9 e Ultrawide) e paginação de até **8 mods por página** (`[◀ Ant.] | [Voltar] | [Próx. ▶]`).
-- **13 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
+- **14 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
   - Indicadores na Loja `[Nv.X/Y]`
   - Ordenação na Loja
   - Aba `"Desbloqueios"`
@@ -24,6 +24,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Alcance Aspersores/Peões
   - Reciclar Área (`F4`)
   - Terreno em Área (Colinas/Declives/Bordas)
+  - Áreas dos Ajudantes no Mapa (`M`)
 
 ### 2. Loja e Progressão (100% Integrado à UI do Jogo)
 - **Indicador `[Nv.X/Y]` em preto e negrito** diretamente nos cards da loja para itens que ainda desbloqueiam novos itens.
@@ -46,6 +47,12 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Pressione **`F10`** na fazenda para abrir a biblioteca paginada de presets salvos (reutilizáveis mesmo após fechar o jogo ou em outras fazendas), carregar direto para o Preview 3D ou excluir com confirmação nativa.
 - **Sobreposição de Alcance de Aspersores e Peões:**
   - Ativa automaticamente ao segurar um **Aspersor** (`3×3`) ou **Peão** (`13×13`) na loja para posicionar: mostra a cobertura dos já colocados em **ciano**, a nova área em **verde-água** e sobreposições (2+ coberturas) em **âmbar/laranja**.
+- **Áreas das Barracas do Ajudante no Mapa (`M`):**
+  - Destaca automaticamente no mapa da fazenda a área exata de atuação configurada de cada **Barraca do Ajudante** (respeitando largura, altura, rotação e alinhamento Centro/Canto/Lado, acompanhando qualquer nível de zoom):
+    - **Ciano:** ajudante ativo/trabalhando.
+    - **Laranja-avermelhado:** ajudante parado / sem energia.
+    - **Dourado suave:** regiões onde dois ou mais ajudantes se sobrepõem.
+    - **Quadrado destacado:** posição exata da própria Barraca do Ajudante.
 - **Reciclar Área Retangular (`F4`):**
   - `F4` no Canto A → caminhe até o Canto B (preview vermelho tracejado + quantidade de itens e reembolso normal do jogo no HUD nativo) → `F4` novamente abre o diálogo nativo **Sim/Não** antes de limpar toda a quadra (incluindo cercas, aspersores, itens e construções/decorações).
   - **Segurança:** Casas, Minas, estruturas internas e construções parcialmente selecionadas são ignoradas automaticamente.
@@ -63,7 +70,8 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 | Tecla / Ação | Função |
 |---|---|
-| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (13 chaves independentes em 2 páginas) |
+| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (14 chaves independentes em 2 páginas) |
+| **`M`** (Mapa da Fazenda) | Exibe automaticamente as áreas de atuação de cada Barraca do Ajudante no mapa |
 | **Clique Esq.** (no modo Terreno) | Marca Ponto A → Ponto B para elevar, rebaixar (`Z` alterna ao vivo) ou trocar estilo de borda em área |
 | **`F4`** (1ª / 2ª vez) | Seleciona Canto A → Canto B para **Reciclar Área** (preview vermelho + diálogo nativo com reembolso) |
 | **`F5`** (no menu da placa) | Replica a configuração atual para todas as placas idênticas na fazenda |
@@ -101,7 +109,7 @@ FarmTogether2Mod/
 ├── dist/
 │   └── BepInEx/
 │       ├── plugins/UnlockHelper/
-│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.4.0)
+│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.5.0)
 │       └── config/
 │           └── com.unlockhelper.ft2.cfg       # Configuração padrão
 └── src/

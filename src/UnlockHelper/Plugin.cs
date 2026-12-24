@@ -12,12 +12,12 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.unlockhelper.ft2";
     public const string PluginName = "Farm Together 2 Unlock Helper";
-    public const string PluginVersion = "1.4.0";
+    public const string PluginVersion = "1.5.0";
 
     internal static Plugin Instance;
     internal static ManualLogSource Logger;
 
-    // 13 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
+    // 14 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
     internal static ConfigEntry<bool> EnableShopBadges;
     internal static ConfigEntry<bool> EnableShopSortPriority;
     internal static ConfigEntry<bool> EnableShopUnlocksTab;
@@ -31,6 +31,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> EnableCoverageOverlay;
     internal static ConfigEntry<bool> EnableAreaRecycle;
     internal static ConfigEntry<bool> EnableAreaTerraform;
+    internal static ConfigEntry<bool> EnableFarmhandMapOverlay;
 
     // Extra overlay default preferences
     internal static ConfigEntry<bool> ShowOnStart;
@@ -128,6 +129,12 @@ public class Plugin : BasePlugin
             true,
             "Habilitar seleção de área (Ponto A -> Ponto B com Clique Esq.) ao ajustar colinas, declives e bordas do terreno.");
 
+        EnableFarmhandMapOverlay = Config.Bind(
+            "Mods",
+            "EnableFarmhandMapOverlay",
+            true,
+            "Destacar no mapa da fazenda (M) a área de atuação de cada Barraca do Ajudante.");
+
         DefaultOnlyCurrentSeason = Config.Bind(
             "Filtros",
             "OnlyCurrentSeason",
@@ -153,6 +160,7 @@ public class Plugin : BasePlugin
         {
             _harmony = new Harmony(PluginGuid);
             _harmony.PatchAll(typeof(ShopBadgePatch));
+            _harmony.PatchAll(typeof(FarmhandMapOverlay));
             int patchCount = 0;
             foreach (var _ in _harmony.GetPatchedMethods()) patchCount++;
             Logger.LogInfo($"Patches aplicados com sucesso ({patchCount} métodos).");

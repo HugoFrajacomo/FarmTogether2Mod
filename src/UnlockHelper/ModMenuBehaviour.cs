@@ -272,7 +272,8 @@ public class ModMenuBehaviour : MonoBehaviour
             ("Presets de Blueprints", Plugin.EnableBlueprintPresets),
             ("Alcance Aspersores/Peões", Plugin.EnableCoverageOverlay),
             ("Reciclar Área (F4)", Plugin.EnableAreaRecycle),
-            ("Terreno em Área", Plugin.EnableAreaTerraform)
+            ("Terreno em Área", Plugin.EnableAreaTerraform),
+            ("Áreas dos Ajudantes no Mapa", Plugin.EnableFarmhandMapOverlay)
         };
 
         float rowHeight = ComputeRowHeight(_modsButtonObj);

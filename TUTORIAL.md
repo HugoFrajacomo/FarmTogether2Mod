@@ -56,7 +56,7 @@ Caso prefira fazer tudo manualmente:
 
 ### 0. Mod Menu Nativo com Paginação (`ESC → Mods`)
 - Dentro da fazenda, pressione **`ESC`** para abrir o Menu de Pausa e clique em **`Mods`**.
-- As opções do menu de pausa são substituídas no próprio painel pelas **13 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
+- As opções do menu de pausa são substituídas no próprio painel pelas **14 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
   - `Indicadores na Loja`
   - `Ordenação na Loja`
   - `Aba "Desbloqueios"`
@@ -70,6 +70,7 @@ Caso prefira fazer tudo manualmente:
   - `Alcance Aspersores/Peões`
   - `Reciclar Área (F4)`
   - `Terreno em Área`
+  - `Áreas dos Ajudantes no Mapa`
 - Todas as alterações têm **efeito imediato** e são salvas automaticamente. Clique em **`Voltar`** (ou pressione **`ESC`**) para retornar ao Menu de Pausa.
 
 ### 1. Loja e Progressão (Indicadores, Detalhes, Lucro/h e Missões)
@@ -132,6 +133,14 @@ Funciona com todas as placas delimitadoras de plantio (*Placa com Seta, Outdoor 
 2. Clique no botão **`[F5] Replicar (X)`** no rodapé do menu (ao lado de **Voltar | Copiar**) ou pressione **`F5`**.
 3. A configuração será enviada automaticamente para **todas as placas exatamente iguais** na fazenda (por exemplo, de *Placa Zen com Luz* para todas as outras *Placas Zen com Luz*, sem alterar nenhuma *Placa Assustadora com Luz* ou outro modelo).
 
+### 9. Áreas das Barracas do Ajudante no Mapa (`M`)
+- Ao abrir o **Mapa da Fazenda (`M`)**, a área de atuação de cada **Barraca do Ajudante** aparece automaticamente destacada com alinhamento exato aos tiles e suporte a todos os níveis de zoom:
+  - **Ciano:** ajudante ativo/trabalhando.
+  - **Laranja-avermelhado:** ajudante parado / sem energia (salário esgotado).
+  - **Dourado suave:** interseções onde duas ou mais áreas de ajudantes se sobrepõem.
+  - **Quadrado destacado com borda branca:** localização exata da própria barraca.
+- Pode ser ativado/desativado a qualquer momento em **`ESC → Mods → Áreas dos Ajudantes no Mapa`**.
+
 ---
 
 ## ⚙️ Configuração (`com.unlockhelper.ft2.cfg`)
@@ -160,6 +169,7 @@ EnableBlueprintPresets = true
 EnableCoverageOverlay = true
 EnableAreaRecycle = true
 EnableAreaTerraform = true
+EnableFarmhandMapOverlay = true
 
 [Overlay]
 ShowOnStart = false
