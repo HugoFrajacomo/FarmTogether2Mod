@@ -12,15 +12,18 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.unlockhelper.ft2";
     public const string PluginName = "Farm Together 2 Unlock Helper";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.2.0";
 
     internal static Plugin Instance;
     internal static ManualLogSource Logger;
 
-    // 6 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
+    // 9 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
     internal static ConfigEntry<bool> EnableShopBadges;
     internal static ConfigEntry<bool> EnableShopSortPriority;
     internal static ConfigEntry<bool> EnableShopUnlocksTab;
+    internal static ConfigEntry<bool> EnableShopUnlockDetails;
+    internal static ConfigEntry<bool> EnableShopProfitPerHour;
+    internal static ConfigEntry<bool> EnableShopQuestAlerts;
     internal static ConfigEntry<bool> EnableUnlockOverlay;
     internal static ConfigEntry<bool> EnableAreaCopyPaste;
     internal static ConfigEntry<bool> EnableSignSync;
@@ -60,6 +63,24 @@ public class Plugin : BasePlugin
             "EnableShopUnlocksTab",
             true,
             "Adicionar a aba 'Desbloqueios' na loja da fazenda.");
+
+        EnableShopUnlockDetails = Config.Bind(
+            "Loja",
+            "EnableShopUnlockDetails",
+            true,
+            "Mostrar qual item será desbloqueado e quantos já estão na fazenda nos detalhes da loja.");
+
+        EnableShopProfitPerHour = Config.Bind(
+            "Loja",
+            "EnableShopProfitPerHour",
+            true,
+            "Mostrar Lucro Líquido/h e XP/h nos detalhes da loja.");
+
+        EnableShopQuestAlerts = Config.Bind(
+            "Loja",
+            "EnableShopQuestAlerts",
+            true,
+            "Mostrar progresso da missão, selo de 0 plantados e priorizar missões sem plantio na loja.");
 
         EnableUnlockOverlay = Config.Bind(
             "Mods",

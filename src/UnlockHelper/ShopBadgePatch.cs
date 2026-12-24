@@ -5,6 +5,7 @@ using Logic;
 using Logic.Definition;
 using Logic.Farm;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace UnlockHelper;
 
@@ -33,34 +34,97 @@ public static class ShopBadgePatch
         return _unlockTabIndices.TryGetValue(screen.Pointer, out int unlockIdx) && categoryIndex == unlockIdx;
     }
 
-    // 1. Add black [Nv.X/Y] badge on shop item buttons
+    private const string QuestAlertBadgeName = "UnlockHelper_QuestZeroBadge";
+
+    // 1. Add black [Nv.X/Y] badge + Quest progress & "0 planted" visual alert badge on shop item cards
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.SetupItemButton))]
     [HarmonyPostfix]
     public static void SetupItemButton_Postfix(ItemListButton button)
     {
-        if (Plugin.EnableShopBadges != null && !Plugin.EnableShopBadges.Value) return;
         if (button == null || button.Definition == null) return;
 
         try
         {
             int hash = button.Definition.Hash;
-            if (!UnlockTracker.TryGetByHash(hash, out var entry)) return;
-            if (entry.Targets.Count == 0) return;
-
             var label = button.Label;
-            if (label == null) return;
 
-            string current = label.text ?? string.Empty;
-            string badge = $" <color=#000000><b>[Nv.{entry.CurrentLevel}/{entry.NextRequiredLevel}]</b></color>";
-            if (!current.Contains("[Nv."))
+            bool showBadges = Plugin.EnableShopBadges == null || Plugin.EnableShopBadges.Value;
+            bool showQuestAlerts = Plugin.EnableShopQuestAlerts == null || Plugin.EnableShopQuestAlerts.Value;
+
+            bool hasQuestZeroAlert = false;
+            string extraTags = string.Empty;
+
+            if (showBadges && UnlockTracker.TryGetByHash(hash, out var entry) && entry.Targets.Count > 0)
             {
-                label.text = current + badge;
+                extraTags += $" <color=#000000><b>[Nv.{entry.CurrentLevel}/{entry.NextRequiredLevel}]</b></color>";
             }
+
+            if (showQuestAlerts && QuestTracker.TryGetByHash(hash, out var qInfo))
+            {
+                hasQuestZeroAlert = qInfo.IsZeroPlanted;
+                string qColor = qInfo.IsZeroPlanted ? "#B71C1C" : "#1B5E20";
+                extraTags += $" <color={qColor}><b>[{qInfo.Progress}/{qInfo.Required}]</b></color>";
+            }
+
+            if (label != null && extraTags.Length > 0)
+            {
+                string current = label.text ?? string.Empty;
+                if (!current.Contains("[Nv.") && !current.Contains("/" + (QuestTracker.TryGetByHash(hash, out var qCheck) ? qCheck.Required.ToString() : "__NONE__") + "]"))
+                {
+                    label.text = current + extraTags;
+                }
+            }
+
+            UpdateQuestAlertIcon(button, hasQuestZeroAlert);
         }
         catch (Exception ex)
         {
             Plugin.Logger?.LogDebug($"SetupItemButton_Postfix erro: {ex.Message}");
         }
+    }
+
+    private static void UpdateQuestAlertIcon(ItemListButton button, bool showAlert)
+    {
+        if (button == null || button.transform == null) return;
+
+        var existing = button.transform.Find(QuestAlertBadgeName);
+        if (!showAlert)
+        {
+            if (existing != null && existing.gameObject.activeSelf)
+            {
+                existing.gameObject.SetActive(false);
+            }
+            return;
+        }
+
+        var sprite = CustomIcons.QuestZeroAlertSprite;
+        if (sprite == null) return;
+
+        GameObject badgeObj;
+        if (existing != null)
+        {
+            badgeObj = existing.gameObject;
+        }
+        else
+        {
+            badgeObj = new GameObject(QuestAlertBadgeName);
+            badgeObj.transform.SetParent(button.transform, false);
+
+            var rt = badgeObj.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-4f, -4f);
+            rt.sizeDelta = new Vector2(26f, 26f);
+
+            var img = badgeObj.AddComponent<Image>();
+            img.sprite = sprite;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+        }
+
+        badgeObj.transform.SetAsLastSibling();
+        if (!badgeObj.activeSelf) badgeObj.SetActive(true);
     }
 
     // 2. Add +1 category tab ("Desbloqueios") in Standard shop mode
@@ -92,7 +156,7 @@ public static class ShopBadgePatch
         return false;
     }
 
-    // 4. Icon for the new tab
+    // 4. Icon for the new tab (custom flat white silhouette matching FT2 tab icons)
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.GetCategoryIcon), new[] { typeof(int) })]
     [HarmonyPrefix]
     public static bool GetCategoryIcon_Prefix(ShopFarmScreen __instance, int categoryIndex, ref Sprite __result)
@@ -101,6 +165,13 @@ public static class ShopBadgePatch
 
         try
         {
+            var customIcon = CustomIcons.UnlocksTabSprite;
+            if (customIcon != null)
+            {
+                __result = customIcon;
+                return false;
+            }
+
             foreach (var spriteName in PreferredTabSprites)
             {
                 var sp = SpriteLibrary.GetSprite(spriteName);
@@ -219,6 +290,7 @@ public static class ShopBadgePatch
         try
         {
             UnlockTracker.Refresh();
+            QuestTracker.Refresh();
 
             int count = itemList.Count;
             var managed = new List<ItemDefinition>(count);
@@ -231,13 +303,13 @@ public static class ShopBadgePatch
             {
                 SortUnlockTabBySeasonOnly(managed);
             }
-            else if (Plugin.EnableShopSortPriority == null || Plugin.EnableShopSortPriority.Value)
-            {
-                PromoteUnlockItemsToFront(managed);
-            }
             else
             {
-                return;
+                bool promoteQuests = Plugin.EnableShopQuestAlerts == null || Plugin.EnableShopQuestAlerts.Value;
+                bool promoteUnlocks = Plugin.EnableShopSortPriority == null || Plugin.EnableShopSortPriority.Value;
+                if (!promoteQuests && !promoteUnlocks) return;
+
+                PromotePriorityItemsToFront(managed, promoteQuests, promoteUnlocks);
             }
 
             itemList.Clear();
@@ -351,8 +423,23 @@ public static class ShopBadgePatch
         return true;
     }
 
-    private static void PromoteUnlockItemsToFront(List<ItemDefinition> items)
+    // 14. Enrich ShopFarmDetailsWidget right panel AFTER ShopBaseDetailsWidget.Set finalizes ContentLabel.text
+    [HarmonyPatch(typeof(ShopBaseDetailsWidget), nameof(ShopBaseDetailsWidget.Set))]
+    [HarmonyPostfix]
+    public static void ShopBaseDetailsWidget_Set_Postfix(ShopBaseDetailsWidget __instance, ShopItemDefinition item)
     {
+        if (__instance == null || item == null) return;
+        var farmWidget = __instance.TryCast<ShopFarmDetailsWidget>();
+        if (farmWidget != null)
+        {
+            ShopDetailsEnricher.OnSetDetails(farmWidget, item);
+        }
+    }
+
+    private static void PromotePriorityItemsToFront(List<ItemDefinition> items, bool promoteZeroPlantedQuests, bool promoteUnlocks)
+    {
+        var questZeroNow = new List<ItemDefinition>();
+        var questZeroOtherSeason = new List<ItemDefinition>();
         var unlockNow = new List<ItemDefinition>();
         var unlockOtherSeason = new List<ItemDefinition>();
         var rest = new List<ItemDefinition>();
@@ -360,7 +447,25 @@ public static class ShopBadgePatch
         for (int i = 0; i < items.Count; i++)
         {
             var item = items[i];
-            if (item != null &&
+            if (item == null)
+            {
+                rest.Add(item);
+                continue;
+            }
+
+            if (promoteZeroPlantedQuests &&
+                QuestTracker.TryGetByHash(item.Hash, out var qInfo) &&
+                qInfo.IsUnlocked &&
+                qInfo.IsZeroPlanted)
+            {
+                if (qInfo.CanPlantNow)
+                    questZeroNow.Add(item);
+                else
+                    questZeroOtherSeason.Add(item);
+                continue;
+            }
+
+            if (promoteUnlocks &&
                 UnlockTracker.TryGetByHash(item.Hash, out var entry) &&
                 entry.IsSourceUnlocked &&
                 entry.Targets.Count > 0)
@@ -369,14 +474,15 @@ public static class ShopBadgePatch
                     unlockNow.Add(item);
                 else
                     unlockOtherSeason.Add(item);
+                continue;
             }
-            else
-            {
-                rest.Add(item);
-            }
+
+            rest.Add(item);
         }
 
         items.Clear();
+        items.AddRange(questZeroNow);
+        items.AddRange(questZeroOtherSeason);
         items.AddRange(unlockNow);
         items.AddRange(unlockOtherSeason);
         items.AddRange(rest);

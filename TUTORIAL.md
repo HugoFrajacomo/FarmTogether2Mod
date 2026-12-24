@@ -54,22 +54,26 @@ Caso prefira fazer tudo manualmente:
 
 ## 🎮 Como Usar no Jogo
 
-### 0. Mod Menu Nativo (`ESC → Mods`)
+### 0. Mod Menu Nativo com Paginação (`ESC → Mods`)
 - Dentro da fazenda, pressione **`ESC`** para abrir o Menu de Pausa e clique em **`Mods`**.
-- As opções do menu de pausa são substituídas no próprio painel pelas **6 chaves independentes (`Ativado` / `Desativado`)**:
+- As opções do menu de pausa são substituídas no próprio painel pelas **9 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
   - `Indicadores na Loja`
   - `Ordenação na Loja`
   - `Aba "Desbloqueios"`
+  - `Detalhes de Desbloqueio`
+  - `Lucro e XP por Hora`
+  - `Alertas de Missão na Loja`
   - `Overlay Flutuante (F8)`
   - `Copiar e Colar Área (F6)`
   - `Replicar Placas (F5)`
-- Todas as alterações têm **efeito imediato** e são salvas automaticamente. Clique em **`◀ Voltar`** (ou pressione **`ESC`**) para retornar ao Menu de Pausa.
+- Todas as alterações têm **efeito imediato** e são salvas automaticamente. Clique em **`Voltar`** (ou pressione **`ESC`**) para retornar ao Menu de Pausa.
 
-### 1. Indicadores e Aba de Desbloqueios na Loja
+### 1. Loja e Progressão (Indicadores, Detalhes, Lucro/h e Missões)
 - Abra a **Loja da Fazenda** normalmente:
   - Todos os itens que ainda precisam subir de nível para desbloquear outro item exibem **`[Nv.Atual/Alvo]`** em preto e negrito (ex.: `[Nv.17/20]`).
-  - Dentro de cada categoria normal (Plantações, Árvores, Flores, Animais, Peixes, Ervas), esses itens aparecem **primeiro no topo da lista**.
-  - Na última aba da loja, clique em **`Desbloqueios`** para ver todos esses itens reunidos, **separados apenas por estação** (Estação atual → Todas as estações → Próximas estações).
+  - Itens pedidos em **missões ativas** exibem o progresso **`[120/250]`** no card e um **selo `!`** no canto superior direito quando há **0 plantados**, subindo automaticamente para o topo da categoria (seguidos pelos itens de desbloqueio).
+  - Na última aba da loja (ícone de cadeado aberto com estrela), clique em **`Desbloqueios`** para ver todos os itens com desbloqueios pendentes **separados apenas por estação**.
+  - No **painel direito de detalhes** de qualquer item, você vê automaticamente **`Missão`** (quando ativo), **`Desbloqueia`** (nome do próximo item + nível), **`Na fazenda`** (quantidade atual), **`Lucro/hora`** (lucro líquido descontando replantio) e **`XP/hora`**.
 
 ### 2. Overlay Flutuante de Desbloqueios (`F8`)
 - Pressione **`F8`** dentro da fazenda para abrir ou fechar o painel flutuante.
@@ -114,6 +118,9 @@ OnlyUnlockedSources = true
 EnableShopBadges = true
 EnableShopSortPriority = true
 EnableShopUnlocksTab = true
+EnableShopUnlockDetails = true
+EnableShopProfitPerHour = true
+EnableShopQuestAlerts = true
 
 [Mods]
 EnableUnlockOverlay = true

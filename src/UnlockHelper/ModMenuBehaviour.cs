@@ -15,6 +15,7 @@ namespace UnlockHelper;
 public class ModMenuBehaviour : MonoBehaviour
 {
     private const int VK_ESCAPE = 0x1B;
+    private const int ItemsPerPage = 8;
     private const string ModsButtonName = "UnlockHelper_ModsButton";
     private const string ModRowPrefix = "UnlockHelper_ModRow_";
 
@@ -40,13 +41,23 @@ public class ModMenuBehaviour : MonoBehaviour
     private GameObject _modsButtonObj;
 
     private bool _isOpen;
+    private int _currentPage;
     private string _originalTitleText;
+    private bool _savedLayoutSpacing;
+    private float _originalLayoutSpacing;
+
     private readonly List<GameObject> _hiddenPauseChildren = new();
-    private readonly List<GameObject> _modMenuRowObjs = new();
+    private readonly List<GameObject> _toggleRowObjs = new();
     private readonly List<ModToggleItem> _toggleItems = new();
+
+    private GameObject _navRowObj;
+    private Button _prevPageBtn;
+    private Button _nextPageBtn;
 
     private bool _escWasDown;
     private float _blockPauseBackUntil;
+
+    private int TotalPages => Math.Max(1, (_toggleRowObjs.Count + ItemsPerPage - 1) / ItemsPerPage);
 
     private void Awake()
     {
@@ -61,7 +72,6 @@ public class ModMenuBehaviour : MonoBehaviour
 
     private void Update()
     {
-        // Clean up state if PauseScreen was closed or destroyed while Mods view was open
         if (_isOpen)
         {
             if (_injectedPauseScreen == null ||
@@ -89,7 +99,6 @@ public class ModMenuBehaviour : MonoBehaviour
             _escWasDown = false;
         }
 
-        // Inject native "Mods" button whenever PauseScreen is active
         if (ActivePauseScreen != null)
         {
             try
@@ -125,7 +134,6 @@ public class ModMenuBehaviour : MonoBehaviour
             return;
         }
 
-        // New PauseScreen instance opened — reset cached UI refs from any previous instance
         ResetState();
 
         try
@@ -145,7 +153,6 @@ public class ModMenuBehaviour : MonoBehaviour
                 modsBtnObj.name = ModsButtonName;
                 modsBtnObj.SetActive(true);
 
-                // Place cleanly right before the last button (usually "Sair")
                 int childCount = container.childCount;
                 if (childCount >= 2)
                 {
@@ -191,7 +198,7 @@ public class ModMenuBehaviour : MonoBehaviour
         try
         {
             EnsureModMenuRowsCreated();
-            if (_modMenuRowObjs.Count == 0) return;
+            if (_toggleRowObjs.Count == 0) return;
 
             // 1. Hide every currently active original button inside the Pause Menu list (including "Mods")
             _hiddenPauseChildren.Clear();
@@ -207,33 +214,29 @@ public class ModMenuBehaviour : MonoBehaviour
                 }
             }
 
-            // 2. Temporarily update the title plaque to "MODS"
+            // 2. Save original farm title plaque text
             if (pauseScreen.FarmTitleLabel != null)
             {
                 _originalTitleText = pauseScreen.FarmTitleLabel.text;
-                pauseScreen.FarmTitleLabel.text = "MODS";
             }
 
-            // 3. Refresh toggle states and show the 6 toggles + "Voltar" in-place inside the exact same VerticalLayoutGroup
-            for (int i = 0; i < _toggleItems.Count; i++)
+            // 3. Keep clean spacing for up to 8 toggles + 1 nav bar row
+            var vlg = _buttonContainer.GetComponent<VerticalLayoutGroup>();
+            if (vlg != null)
             {
-                RefreshToggleLabel(_toggleItems[i]);
-            }
-            for (int i = 0; i < _modMenuRowObjs.Count; i++)
-            {
-                if (_modMenuRowObjs[i] != null)
+                if (!_savedLayoutSpacing)
                 {
-                    _modMenuRowObjs[i].SetActive(true);
+                    _originalLayoutSpacing = vlg.spacing;
+                    _savedLayoutSpacing = true;
                 }
+                vlg.spacing = Mathf.Min(_originalLayoutSpacing, 6f);
             }
-
-            RebuildLayout(_buttonContainer);
-            if (_buttonContainer.parent != null) RebuildLayout(_buttonContainer.parent);
 
             _isOpen = true;
+            _currentPage = 0;
             _escWasDown = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
 
-            SelectUiObject(_modMenuRowObjs[0]);
+            RefreshCurrentPage();
         }
         catch (Exception ex)
         {
@@ -245,10 +248,13 @@ public class ModMenuBehaviour : MonoBehaviour
     [HideFromIl2Cpp]
     private void EnsureModMenuRowsCreated()
     {
-        if (_modMenuRowObjs.Count > 0 && _modMenuRowObjs[0] != null) return;
+        if (_toggleRowObjs.Count > 0 && _toggleRowObjs[0] != null && _navRowObj != null) return;
 
-        _modMenuRowObjs.Clear();
+        _toggleRowObjs.Clear();
         _toggleItems.Clear();
+        _navRowObj = null;
+        _prevPageBtn = null;
+        _nextPageBtn = null;
 
         if (_buttonContainer == null || _modsButtonObj == null) return;
 
@@ -257,10 +263,15 @@ public class ModMenuBehaviour : MonoBehaviour
             ("Indicadores na Loja", Plugin.EnableShopBadges),
             ("Ordenação na Loja", Plugin.EnableShopSortPriority),
             ("Aba \"Desbloqueios\"", Plugin.EnableShopUnlocksTab),
+            ("Detalhes de Desbloqueio", Plugin.EnableShopUnlockDetails),
+            ("Lucro e XP por Hora", Plugin.EnableShopProfitPerHour),
+            ("Alertas de Missão na Loja", Plugin.EnableShopQuestAlerts),
             ("Overlay Flutuante (F8)", Plugin.EnableUnlockOverlay),
             ("Copiar e Colar Área (F6)", Plugin.EnableAreaCopyPaste),
             ("Replicar Placas (F5)", Plugin.EnableSignSync)
         };
+
+        float rowHeight = ComputeRowHeight(_modsButtonObj);
 
         for (int i = 0; i < defs.Length; i++)
         {
@@ -271,6 +282,7 @@ public class ModMenuBehaviour : MonoBehaviour
 
             StripLocalizers(rowObj);
             HideExtraChildIcons(rowObj);
+            ApplyRowSizing(rowObj, rowHeight);
 
             var toggleItem = new ModToggleItem
             {
@@ -294,28 +306,154 @@ public class ModMenuBehaviour : MonoBehaviour
                 rowBtn.interactable = true;
             }
 
-            _modMenuRowObjs.Add(rowObj);
+            _toggleRowObjs.Add(rowObj);
         }
 
-        // Add clean "Voltar" button at the bottom of the same list
-        var backObj = UnityEngine.Object.Instantiate(_modsButtonObj, _buttonContainer);
-        backObj.name = $"{ModRowPrefix}Back";
-        backObj.SetActive(false);
+        CreateNavigationRow(rowHeight);
+    }
 
-        StripLocalizers(backObj);
-        HideExtraChildIcons(backObj);
-        SetButtonText(backObj, "◀ Voltar");
+    [HideFromIl2Cpp]
+    private void CreateNavigationRow(float rowHeight)
+    {
+        _navRowObj = new GameObject($"{ModRowPrefix}NavRow");
+        _navRowObj.transform.SetParent(_buttonContainer, false);
+        _navRowObj.SetActive(false);
 
-        var backBtn = backObj.GetComponent<Button>() ?? backObj.GetComponentInChildren<Button>(true);
-        if (backBtn != null)
+        _navRowObj.AddComponent<RectTransform>();
+
+        var hlg = _navRowObj.AddComponent<HorizontalLayoutGroup>();
+        hlg.spacing = 6f;
+        hlg.childAlignment = TextAnchor.MiddleCenter;
+        hlg.childControlWidth = true;
+        hlg.childControlHeight = true;
+        hlg.childForceExpandWidth = true;
+        hlg.childForceExpandHeight = true;
+
+        var navLe = _navRowObj.AddComponent<LayoutElement>();
+        navLe.preferredHeight = rowHeight;
+        navLe.minHeight = rowHeight;
+        navLe.flexibleWidth = 1f;
+
+        _prevPageBtn = CreateNavButton("Prev", "◀ Ant.", 0.9f, rowHeight, () => ChangePage(-1));
+        CreateNavButton("Back", "Voltar", 1.2f, rowHeight, CloseInternal);
+        _nextPageBtn = CreateNavButton("Next", "Próx. ▶", 0.9f, rowHeight, () => ChangePage(1));
+    }
+
+    [HideFromIl2Cpp]
+    private Button CreateNavButton(string suffix, string text, float flexWidth, float rowHeight, Action onClick)
+    {
+        var btnObj = UnityEngine.Object.Instantiate(_modsButtonObj, _navRowObj.transform);
+        btnObj.name = $"{ModRowPrefix}Nav_{suffix}";
+        btnObj.SetActive(true);
+
+        StripLocalizers(btnObj);
+        HideExtraChildIcons(btnObj);
+
+        var le = btnObj.GetComponent<LayoutElement>() ?? btnObj.AddComponent<LayoutElement>();
+        le.preferredHeight = rowHeight;
+        le.minHeight = rowHeight;
+        le.minWidth = 60f;
+        le.flexibleWidth = flexWidth;
+
+        SetButtonText(btnObj, text);
+        var tmp = GetPrimaryText(btnObj);
+        if (tmp != null)
+        {
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 13f;
+            tmp.fontSizeMax = Mathf.Clamp(tmp.fontSize * 0.90f, 16f, 24f);
+        }
+
+        var uiBtn = btnObj.GetComponent<Button>() ?? btnObj.GetComponentInChildren<Button>(true);
+        if (uiBtn != null)
         {
             var click = new Button.ButtonClickedEvent();
-            click.AddListener(DelegateSupport.ConvertDelegate<UnityAction>(new Action(CloseInternal)));
-            backBtn.onClick = click;
-            backBtn.interactable = true;
+            click.AddListener(DelegateSupport.ConvertDelegate<UnityAction>(onClick));
+            uiBtn.onClick = click;
+            uiBtn.interactable = true;
         }
 
-        _modMenuRowObjs.Add(backObj);
+        return uiBtn;
+    }
+
+    [HideFromIl2Cpp]
+    private void ChangePage(int delta)
+    {
+        if (!_isOpen) return;
+
+        int nextPage = Math.Clamp(_currentPage + delta, 0, TotalPages - 1);
+        if (nextPage == _currentPage) return;
+
+        _currentPage = nextPage;
+        RefreshCurrentPage();
+    }
+
+    [HideFromIl2Cpp]
+    private void RefreshCurrentPage()
+    {
+        if (!_isOpen || _toggleRowObjs.Count == 0) return;
+
+        int totalPages = TotalPages;
+        _currentPage = Math.Clamp(_currentPage, 0, totalPages - 1);
+
+        int start = _currentPage * ItemsPerPage;
+        int end = Math.Min(_toggleRowObjs.Count, start + ItemsPerPage);
+
+        GameObject firstVisible = null;
+        for (int i = 0; i < _toggleRowObjs.Count; i++)
+        {
+            var rowObj = _toggleRowObjs[i];
+            if (rowObj == null) continue;
+
+            bool visible = i >= start && i < end;
+            if (visible)
+            {
+                RefreshToggleLabel(_toggleItems[i]);
+                if (firstVisible == null) firstVisible = rowObj;
+            }
+            if (rowObj.activeSelf != visible)
+            {
+                rowObj.SetActive(visible);
+            }
+        }
+
+        if (_navRowObj != null)
+        {
+            _navRowObj.transform.SetAsLastSibling();
+            _navRowObj.SetActive(true);
+
+            bool multiPage = totalPages > 1;
+            if (_prevPageBtn != null)
+            {
+                _prevPageBtn.gameObject.SetActive(multiPage);
+                _prevPageBtn.interactable = _currentPage > 0;
+            }
+            if (_nextPageBtn != null)
+            {
+                _nextPageBtn.gameObject.SetActive(multiPage);
+                _nextPageBtn.interactable = _currentPage < totalPages - 1;
+            }
+        }
+
+        if (_injectedPauseScreen != null && _injectedPauseScreen.FarmTitleLabel != null)
+        {
+            _injectedPauseScreen.FarmTitleLabel.text = totalPages > 1
+                ? $"MODS ({_currentPage + 1}/{totalPages})"
+                : "MODS";
+        }
+
+        if (_navRowObj != null) RebuildLayout(_navRowObj.transform);
+        if (_buttonContainer != null)
+        {
+            RebuildLayout(_buttonContainer);
+            if (_buttonContainer.parent != null) RebuildLayout(_buttonContainer.parent);
+        }
+
+        if (firstVisible != null)
+        {
+            SelectUiObject(firstVisible);
+        }
     }
 
     [HideFromIl2Cpp]
@@ -326,16 +464,19 @@ public class ModMenuBehaviour : MonoBehaviour
         _isOpen = false;
         _blockPauseBackUntil = Time.unscaledTime + 0.25f;
 
-        // 1. Hide all Mod Menu rows
-        for (int i = 0; i < _modMenuRowObjs.Count; i++)
+        for (int i = 0; i < _toggleRowObjs.Count; i++)
         {
-            if (_modMenuRowObjs[i] != null)
+            if (_toggleRowObjs[i] != null)
             {
-                _modMenuRowObjs[i].SetActive(false);
+                _toggleRowObjs[i].SetActive(false);
             }
         }
 
-        // 2. Restore all original Pause Menu buttons exactly as they were
+        if (_navRowObj != null)
+        {
+            _navRowObj.SetActive(false);
+        }
+
         for (int i = 0; i < _hiddenPauseChildren.Count; i++)
         {
             if (_hiddenPauseChildren[i] != null)
@@ -345,7 +486,6 @@ public class ModMenuBehaviour : MonoBehaviour
         }
         _hiddenPauseChildren.Clear();
 
-        // 3. Restore original farm title plaque
         if (_injectedPauseScreen != null)
         {
             try
@@ -361,6 +501,11 @@ public class ModMenuBehaviour : MonoBehaviour
 
         if (_buttonContainer != null)
         {
+            if (_savedLayoutSpacing)
+            {
+                var vlg = _buttonContainer.GetComponent<VerticalLayoutGroup>();
+                if (vlg != null) vlg.spacing = _originalLayoutSpacing;
+            }
             RebuildLayout(_buttonContainer);
             if (_buttonContainer.parent != null) RebuildLayout(_buttonContainer.parent);
         }
@@ -375,13 +520,54 @@ public class ModMenuBehaviour : MonoBehaviour
     private void ResetState()
     {
         _isOpen = false;
+        _currentPage = 0;
         _injectedPauseScreen = null;
         _buttonContainer = null;
         _modsButtonObj = null;
         _originalTitleText = null;
+        _savedLayoutSpacing = false;
+        _navRowObj = null;
+        _prevPageBtn = null;
+        _nextPageBtn = null;
         _hiddenPauseChildren.Clear();
-        _modMenuRowObjs.Clear();
+        _toggleRowObjs.Clear();
         _toggleItems.Clear();
+    }
+
+    [HideFromIl2Cpp]
+    private static float ComputeRowHeight(GameObject templateObj)
+    {
+        try
+        {
+            var rt = templateObj != null ? templateObj.GetComponent<RectTransform>() : null;
+            if (rt != null && rt.rect.height > 10f)
+            {
+                return Mathf.Clamp(rt.rect.height * 0.86f, 38f, 48f);
+            }
+        }
+        catch { }
+        return 42f;
+    }
+
+    [HideFromIl2Cpp]
+    private static void ApplyRowSizing(GameObject rowObj, float preferredHeight)
+    {
+        if (rowObj == null) return;
+        try
+        {
+            var le = rowObj.GetComponent<LayoutElement>() ?? rowObj.AddComponent<LayoutElement>();
+            le.preferredHeight = preferredHeight;
+            le.minHeight = preferredHeight;
+
+            var tmp = GetPrimaryText(rowObj);
+            if (tmp != null)
+            {
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMin = 13f;
+                tmp.fontSizeMax = Mathf.Clamp(tmp.fontSize * 0.90f, 16f, 25f);
+            }
+        }
+        catch { }
     }
 
     [HideFromIl2Cpp]
@@ -452,7 +638,6 @@ public class ModMenuBehaviour : MonoBehaviour
                 info = (parent, 0, btn, isVert);
             }
             info.count++;
-            // Prefer a later button (like "Sair" / plain button) as the cleanest template
             info.sample = btn;
             counts[key] = info;
         }
@@ -492,7 +677,6 @@ public class ModMenuBehaviour : MonoBehaviour
                 var img = imgs[i];
                 if (img == null || img == rootImg) continue;
 
-                // Hide small icon sub-images (like gear/backpack/play icons) while keeping full-size background/highlight images
                 var rt = img.rectTransform;
                 if (rt != null && rt.rect.width > 0f && rt.rect.width < 64f && rt.rect.height > 0f && rt.rect.height < 64f)
                 {

@@ -1,6 +1,6 @@
 # Farm Together 2 — Unlock Helper & Area Copy-Paste Mod
 
-Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo para auxiliar na progressão de desbloqueios, construção rápida e gerenciamento de placas de área.
+Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo para auxiliar na progressão de desbloqueios, rentabilidade, missões, construção rápida e gerenciamento de placas de área.
 
 > 📖 **Quer o guia completo passo a passo?** Leia o [TUTORIAL.md](TUTORIAL.md).
 
@@ -8,21 +8,29 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ## ✨ Recursos
 
-### 1. Mod Menu Nativo no Menu de Pausa (`ESC → Mods`)
-- Botão nativo **`Mods`** integrado diretamente no **Menu de Pausa (`ESC`)** com troca *in-place* no próprio painel (perfeitamente alinhado em 16:9 e Ultrawide).
-- **6 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
+### 1. Mod Menu Nativo com Paginação no Menu de Pausa (`ESC → Mods`)
+- Botão nativo **`Mods`** integrado diretamente no **Menu de Pausa (`ESC`)** com troca *in-place* no próprio painel (perfeitamente alinhado em 16:9 e Ultrawide) e paginação de até **8 mods por página** (`[◀ Ant.] | [Voltar] | [Próx. ▶]`).
+- **9 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
   - Indicadores na Loja `[Nv.X/Y]`
-  - Ordenação prioritária na Loja
-  - Aba `"Desbloqueios"` na Loja
+  - Ordenação na Loja
+  - Aba `"Desbloqueios"`
+  - Detalhes de Desbloqueio (nome do item + quantidade na fazenda)
+  - Lucro e XP por Hora
+  - Alertas de Missão na Loja
   - Overlay Flutuante (`F8`)
   - Copiar e Colar Área (`F6`)
-  - Replicar Placas de Área (`F5`)
+  - Replicar Placas (`F5`)
 
-### 2. Auxiliar de Desbloqueios na Loja e Overlay
-- **Indicador `[Nv.X/Y]` em preto e negrito** diretamente nos cards da loja para todos os itens que ainda precisam subir de nível para desbloquear novos itens.
-- **Ordenação inteligente nas categorias da loja:** em cada categoria (Plantações, Árvores, Flores, Animais, Peixes, Ervas), os itens já liberados que desbloqueiam outros itens sobem automaticamente para o **início da lista**.
-- **Nova aba `"Desbloqueios"` na loja da fazenda:** reúne em um único lugar todos os itens liberados que ainda desbloqueiam novos itens, **separados apenas por estações** (estação atual → todas as estações → próximas estações).
-- **Overlay flutuante opcional (`F8`):** mostra nível atual/alvo, barra de XP, quantos já estão plantados na fazenda e exatamente qual item será desbloqueado.
+### 2. Loja e Progressão (100% Integrado à UI do Jogo)
+- **Indicador `[Nv.X/Y]` em preto e negrito** diretamente nos cards da loja para itens que ainda desbloqueiam novos itens.
+- **Nova aba `"Desbloqueios"` com ícone próprio** (silhueta branca de cadeado aberto com estrela no estilo oficial do jogo), reunindo todos os itens liberados que ainda desbloqueiam novos itens, **separados apenas por estações**.
+- **Detalhes enriquecidos no painel direito da loja (`ShopFarmDetailsWidget`):**
+  - **`Desbloqueia`**: mostra o nome exato do próximo item + nível necessário.
+  - **`Na fazenda`**: mostra quantos daquele item já estão plantados/colocados na fazenda atual.
+  - **`Lucro/hora` e `XP/hora`**: calcula o **Lucro Líquido/h** (descontando custo de replantio em plantações/ervas) e **XP/h** com os ícones nativos de moedas e XP do jogo.
+  - **`Missão`**: exibe o progresso atual da missão e alerta quando há `0 plantados`.
+- **Alertas e prioridade de Missões na loja:** cards de itens pedidos em missões ativas exibem o progresso **`[120/250]`** + **selo visual `!`** no canto superior direito quando há **0 plantados**, subindo automaticamente para o topo da categoria.
+- **Overlay flutuante opcional (`F8`):** mostra nível atual/alvo, barra de XP, quantos já estão plantados e o que será desbloqueado.
 
 ### 3. Copiar e Colar Áreas com Preview 3D (100% HUD Nativa)
 - **Totalmente integrado à HUD oficial do jogo** (zero janelas escuras):
@@ -43,7 +51,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 | Tecla / Ação | Função |
 |---|---|
-| **`ESC → Mods`** | Abre o Mod Menu nativo para ativar/desativar cada recurso separadamente |
+| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (9 chaves independentes) |
 | **`F5`** (no menu da placa) | Replica a configuração atual para todas as placas idênticas na fazenda |
 | **`F6`** (1ª vez) | Marca o 1º canto da área a copiar (perímetro tracejado azul) |
 | **`F6`** (2ª vez) | Salva a área copiada (flash verde) e ativa o **Preview 3D** |
@@ -77,11 +85,11 @@ FarmTogether2Mod/
 ├── dist/
 │   └── BepInEx/
 │       ├── plugins/UnlockHelper/
-│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.1.0)
+│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.2.0)
 │       └── config/
 │           └── com.unlockhelper.ft2.cfg       # Configuração padrão
 └── src/
-    └── UnlockHelper/                          # Código-fonte completo em C# (.NET 6 / BepInEx 6 IL2CPP)
+    └── UnlockHelper/                          # Código-fonte completo em C# (.NET 6 / BepInEx 6 IL2CPP) + Assets PNG
 ```
 
 ---
