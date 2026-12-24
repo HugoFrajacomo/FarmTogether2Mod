@@ -1,0 +1,423 @@
+using System;
+using Logic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace UnlockHelper;
+
+/// <summary>
+/// Integrates Copy-Paste Area directly into Farm Together 2's native HUD widgets:
+/// - WidgetPlayerMode (top mode banner + quick save/paste confirmation)
+/// - WidgetCurrentItem (native item summary card with dimensions, ready/blocked counts, and FarmMoney cost)
+/// - WidgetActions (native bottom action prompt bar with cloned prompt items)
+/// </summary>
+public static class BlueprintHudBridge
+{
+    private const string ActCopyName = "UnlockHelper_ActCopy";
+    private const string ActPasteName = "UnlockHelper_ActPaste";
+    private const string ActRotateName = "UnlockHelper_ActRotate";
+    private const string ActCancelName = "UnlockHelper_ActCancel";
+
+    private static WidgetPlayerMode _playerMode;
+    private static WidgetCurrentItem _currentItem;
+    private static WidgetActions _actions;
+
+    private static bool _inPlayerModeRefresh;
+    private static bool _wasShowingModeBanner;
+    private static string _lastShownBannerText;
+
+    private static bool _wasOverridingCurrentItem;
+
+    private static WidgetActions _actionsOwner;
+    private static GameObject _actCopy;
+    private static GameObject _actPaste;
+    private static GameObject _actRotate;
+    private static GameObject _actCancel;
+    private static int _lastActionsStateHash = -1;
+
+    public static void RequestHudRefresh()
+    {
+        try
+        {
+            if (_playerMode != null && _playerMode.gameObject != null && _playerMode.gameObject.activeInHierarchy)
+            {
+                OnPlayerModeRefresh(_playerMode);
+            }
+        }
+        catch { _playerMode = null; }
+
+        try
+        {
+            if (_currentItem != null && _currentItem.gameObject != null && _currentItem.gameObject.activeInHierarchy)
+            {
+                _currentItem.RefreshWidget();
+            }
+        }
+        catch { _currentItem = null; }
+
+        try
+        {
+            if (_actions != null && _actions.gameObject != null && _actions.gameObject.activeInHierarchy)
+            {
+                _actions.RefreshWidget();
+            }
+        }
+        catch { _actions = null; }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. WidgetPlayerMode (Top Mode Banner + Confirmation)
+    // -------------------------------------------------------------------------
+    public static void OnPlayerModeRefresh(WidgetPlayerMode widget)
+    {
+        if (widget == null) return;
+        _playerMode = widget;
+
+        if (_inPlayerModeRefresh) return;
+
+        bool enabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
+        string bannerText = enabled ? BlueprintBehaviour.GetNativeModeBannerText() : null;
+
+        if (!string.IsNullOrEmpty(bannerText))
+        {
+            _wasShowingModeBanner = true;
+            if (_lastShownBannerText != bannerText)
+            {
+                _lastShownBannerText = bannerText;
+                try
+                {
+                    widget.Show(bannerText);
+                }
+                catch { }
+            }
+        }
+        else if (_wasShowingModeBanner)
+        {
+            _wasShowingModeBanner = false;
+            _lastShownBannerText = null;
+            _inPlayerModeRefresh = true;
+            try
+            {
+                widget.Hide();
+                widget.refresh();
+            }
+            catch { }
+            finally
+            {
+                _inPlayerModeRefresh = false;
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. WidgetCurrentItem (Native Summary & Cost Card)
+    // -------------------------------------------------------------------------
+    public static bool OnCurrentItemRefresh(WidgetCurrentItem widget)
+    {
+        if (widget == null) return true;
+        _currentItem = widget;
+
+        bool enabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
+        if (!enabled || !BlueprintBehaviour.IsActiveMode)
+        {
+            if (_wasOverridingCurrentItem)
+            {
+                _wasOverridingCurrentItem = false;
+                try
+                {
+                    widget.ResetCurrentItem();
+                }
+                catch { }
+            }
+            return true;
+        }
+
+        _wasOverridingCurrentItem = true;
+
+        try
+        {
+            widget.CanvasEnabled = true;
+            widget.ResetProgress();
+
+            if (BlueprintBehaviour.IsSelectingMode)
+            {
+                var (sw, sh) = BlueprintBehaviour.GetSelectionDimensions();
+                SetTmp(widget.NameLabel, $"Copiar Área ({sw} × {sh})");
+
+                widget.InfoEnabled = true;
+                SetTmp(widget.InfoLabel, $"{sw * sh} tiles selecionados");
+
+                widget.ActionEnabled = true;
+                SetTmp(widget.ActionLabel, "Ande até o outro canto e aperte F6");
+            }
+            else if (BlueprintBehaviour.IsInPastePreview)
+            {
+                var bp = BlueprintBehaviour.ActiveBlueprint;
+                var eval = BlueprintBehaviour.LastEvaluation;
+                if (bp != null)
+                {
+                    var (rw, rh) = bp.GetRotatedSize(BlueprintBehaviour.CurrentRotation);
+                    SetTmp(widget.NameLabel, $"Colar Área ({rw} × {rh} • {bp.TotalItemCount} itens)");
+
+                    widget.InfoEnabled = true;
+                    if (eval != null)
+                    {
+                        string statusLine = eval.BlockedCount > 0
+                            ? $"<color=#2E7D32><b>Prontos: {eval.ReadyCount}</b></color>  •  <color=#C62828><b>Bloq.: {eval.BlockedCount}</b></color>"
+                            : $"<color=#2E7D32><b>Prontos: {eval.ReadyCount}</b></color>";
+                        SetTmp(widget.InfoLabel, statusLine);
+
+                        widget.ActionEnabled = true;
+                        SetTmp(widget.ActionLabel, $"Custo: {FormatCostNative(eval)}");
+                    }
+                    else
+                    {
+                        SetTmp(widget.InfoLabel, "Calculando...");
+                        widget.ActionEnabled = false;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Logger?.LogDebug($"WidgetCurrentItem override erro: {ex.Message}");
+            return true;
+        }
+
+        return false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. WidgetActions (Native Bottom Action Bar Prompts)
+    // -------------------------------------------------------------------------
+    public static void OnActionsRefresh(WidgetActions wa)
+    {
+        if (wa == null) return;
+        _actions = wa;
+
+        try
+        {
+            EnsureActionPrompts(wa);
+            if (_actCopy == null) return;
+
+            bool modEnabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
+            var player = wa.Player;
+            bool onFarm = player != null && player.IsInFarm && !player.IsBusy;
+
+            if (!modEnabled || !onFarm)
+            {
+                SetActiveSafe(_actCopy, false);
+                SetActiveSafe(_actPaste, false);
+                SetActiveSafe(_actRotate, false);
+                SetActiveSafe(_actCancel, false);
+                RebuildIfStateChanged(wa, 0);
+                return;
+            }
+
+            if (BlueprintBehaviour.IsSelectingMode)
+            {
+                HideConflictingGameActions(wa);
+
+                SetPromptText(_actCopy, "F6", "Salvar Área");
+                SetPromptText(_actCancel, "ESC", "Cancelar");
+
+                SetActiveSafe(_actCopy, true);
+                SetActiveSafe(_actPaste, false);
+                SetActiveSafe(_actRotate, false);
+                SetActiveSafe(_actCancel, true);
+
+                RebuildIfStateChanged(wa, 10);
+            }
+            else if (BlueprintBehaviour.IsInPastePreview)
+            {
+                HideConflictingGameActions(wa);
+
+                SetPromptText(_actPaste, "Clique Esq.", "Colar");
+                SetPromptText(_actRotate, "R", "Girar 90°");
+                SetPromptText(_actCopy, "F6", "Nova Cópia");
+                SetPromptText(_actCancel, "ESC", "Cancelar");
+
+                SetActiveSafe(_actPaste, true);
+                SetActiveSafe(_actRotate, true);
+                SetActiveSafe(_actCopy, true);
+                SetActiveSafe(_actCancel, true);
+
+                RebuildIfStateChanged(wa, 20);
+            }
+            else
+            {
+                // Idle on farm: keep all normal game actions intact and append [F6] Copiar Área (+ [F7] Colar Área if saved)
+                bool hasSaved = BlueprintBehaviour.HasSavedBlueprint;
+                SetPromptText(_actCopy, "F6", "Copiar Área");
+                SetActiveSafe(_actCopy, true);
+
+                if (hasSaved)
+                {
+                    SetPromptText(_actPaste, "F7", "Colar Área");
+                    SetActiveSafe(_actPaste, true);
+                }
+                else
+                {
+                    SetActiveSafe(_actPaste, false);
+                }
+
+                SetActiveSafe(_actRotate, false);
+                SetActiveSafe(_actCancel, false);
+
+                RebuildIfStateChanged(wa, hasSaved ? 2 : 1);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Logger?.LogDebug($"WidgetActions refresh erro: {ex.Message}");
+        }
+    }
+
+    private static void EnsureActionPrompts(WidgetActions wa)
+    {
+        if (_actionsOwner == wa && _actCopy != null) return;
+
+        var template = wa.ExtraAction ?? wa.RotateAction ?? wa.CancelAction ?? wa.MoveAction;
+        if (template == null || template.transform == null || template.transform.parent == null) return;
+
+        Transform parent = template.transform.parent;
+
+        _actCopy = GetOrClonePrompt(template, parent, ActCopyName);
+        _actPaste = GetOrClonePrompt(template, parent, ActPasteName);
+        _actRotate = GetOrClonePrompt(template, parent, ActRotateName);
+        _actCancel = GetOrClonePrompt(template, parent, ActCancelName);
+
+        _actionsOwner = wa;
+        _lastActionsStateHash = -1;
+    }
+
+    private static GameObject GetOrClonePrompt(GameObject template, Transform parent, string name)
+    {
+        var existing = parent.Find(name);
+        if (existing != null) return existing.gameObject;
+
+        var clone = UnityEngine.Object.Instantiate(template, parent);
+        clone.name = name;
+        clone.SetActive(false);
+
+        StripLocalizers(clone);
+        return clone;
+    }
+
+    private static void HideConflictingGameActions(WidgetActions wa)
+    {
+        SetActiveSafe(wa.MainAction, false);
+        SetActiveSafe(wa.CancelAction, false);
+        SetActiveSafe(wa.RecycleAction, false);
+        SetActiveSafe(wa.RecycleAddAction, false);
+        SetActiveSafe(wa.MoveAction, false);
+        SetActiveSafe(wa.MoveAddAction, false);
+        SetActiveSafe(wa.RotateAction, false);
+        SetActiveSafe(wa.CustomizeAction, false);
+        SetActiveSafe(wa.AutoTractorAction, false);
+        SetActiveSafe(wa.TerraformUpDown, false);
+        SetActiveSafe(wa.ExtraAction, false);
+    }
+
+    private static void RebuildIfStateChanged(WidgetActions wa, int stateHash)
+    {
+        if (_lastActionsStateHash == stateHash) return;
+        _lastActionsStateHash = stateHash;
+
+        try
+        {
+            var parent = _actCopy != null ? _actCopy.transform.parent : null;
+            var rt = parent != null ? parent.TryCast<RectTransform>() : null;
+            if (rt != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
+            }
+        }
+        catch { }
+    }
+
+    private static void SetPromptText(GameObject promptObj, string keyLabel, string actionLabel)
+    {
+        if (promptObj == null) return;
+        var tmps = promptObj.GetComponentsInChildren<TextMeshProUGUI>(true);
+        if (tmps == null || tmps.Length == 0) return;
+
+        if (tmps.Length == 1)
+        {
+            tmps[0].text = $"<b>[{keyLabel}]</b> {actionLabel}";
+        }
+        else
+        {
+            tmps[0].text = keyLabel;
+            tmps[1].text = actionLabel;
+            for (int i = 2; i < tmps.Length; i++)
+            {
+                if (tmps[i] != null) tmps[i].text = string.Empty;
+            }
+        }
+    }
+
+    private static void SetActiveSafe(GameObject go, bool active)
+    {
+        if (go != null && go.activeSelf != active)
+        {
+            go.SetActive(active);
+        }
+    }
+
+    private static void SetTmp(TextMeshProUGUI tmp, string text)
+    {
+        if (tmp != null) tmp.text = text;
+    }
+
+    private static string FormatCostNative(PasteEvaluation eval)
+    {
+        if (eval == null || (eval.TotalCoins <= 0 && eval.TotalBills <= 0 && eval.TotalMedals <= 0))
+        {
+            return "Grátis";
+        }
+
+        try
+        {
+            var fm = new FarmMoney(eval.TotalCoins, eval.TotalBills, eval.TotalMedals);
+            var sb = new Il2CppSystem.Text.StringBuilder();
+            fm.ToString(sb, false, default);
+            string nativeStr = sb.ToString();
+            if (!string.IsNullOrWhiteSpace(nativeStr))
+            {
+                return nativeStr;
+            }
+        }
+        catch { }
+
+        string s = string.Empty;
+        if (eval.TotalCoins > 0) s += $"{eval.TotalCoins:N0} Ouro";
+        if (eval.TotalBills > 0) s += (s.Length > 0 ? " + " : "") + $"{eval.TotalBills:N0} Diam.";
+        if (eval.TotalMedals > 0) s += (s.Length > 0 ? " + " : "") + $"{eval.TotalMedals:N0} Med.";
+        return s.Length > 0 ? s : "Grátis";
+    }
+
+    private static void StripLocalizers(GameObject root)
+    {
+        DestroyAll<UILocalizeLabel>(root);
+        DestroyAll<UILocalizeLabel_Dialog>(root);
+        DestroyAll<UILocalizeLabel_PS4>(root);
+        DestroyAll<UILocalizeLabel_Sprite>(root);
+        DestroyAll<UILocalizeSprite>(root);
+    }
+
+    private static void DestroyAll<T>(GameObject root) where T : Component
+    {
+        try
+        {
+            var comps = root.GetComponentsInChildren<T>(true);
+            if (comps == null) return;
+            for (int i = 0; i < comps.Length; i++)
+            {
+                if (comps[i] != null) UnityEngine.Object.Destroy(comps[i]);
+            }
+        }
+        catch { }
+    }
+}

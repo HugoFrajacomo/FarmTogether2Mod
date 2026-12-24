@@ -54,6 +54,17 @@ Caso prefira fazer tudo manualmente:
 
 ## 🎮 Como Usar no Jogo
 
+### 0. Mod Menu Nativo (`ESC → Mods`)
+- Dentro da fazenda, pressione **`ESC`** para abrir o Menu de Pausa e clique em **`Mods`**.
+- As opções do menu de pausa são substituídas no próprio painel pelas **6 chaves independentes (`Ativado` / `Desativado`)**:
+  - `Indicadores na Loja`
+  - `Ordenação na Loja`
+  - `Aba "Desbloqueios"`
+  - `Overlay Flutuante (F8)`
+  - `Copiar e Colar Área (F6)`
+  - `Replicar Placas (F5)`
+- Todas as alterações têm **efeito imediato** e são salvas automaticamente. Clique em **`◀ Voltar`** (ou pressione **`ESC`**) para retornar ao Menu de Pausa.
+
 ### 1. Indicadores e Aba de Desbloqueios na Loja
 - Abra a **Loja da Fazenda** normalmente:
   - Todos os itens que ainda precisam subir de nível para desbloquear outro item exibem **`[Nv.Atual/Alvo]`** em preto e negrito (ex.: `[Nv.17/20]`).
@@ -67,18 +78,19 @@ Caso prefira fazer tudo manualmente:
 - Filtre por categoria, **Estação atual**, **Já liberados** e alterne a ordenação entre **Mais perto de desbloquear** e **Não plantados primeiro**.
 
 ### 3. Copiar e Colar Áreas com Preview 3D (`F6` / Clique Esquerdo / `R`)
-1. Vá até o **primeiro canto** da área que deseja copiar e pressione **`F6`**.
-   - Um **perímetro tracejado azul** aparecerá no quadrado atual.
-2. **Ande até o canto oposto** — o perímetro azul vai se expandir em tempo real acompanhando a seleção (até `35×35` tiles).
+Todo o fluxo é integrado à HUD nativa do jogo (barra de atalhos no rodapé, banner no topo e card nativo de resumo/custo):
+1. Na fazenda, o rodapé exibe **`[F6] Copiar Área`**. Vá até o **primeiro canto** da área que deseja copiar e pressione **`F6`**.
+   - Um **perímetro tracejado azul** aparecerá no quadrado atual e o banner do topo exibirá `Modo Copiar Área`.
+2. **Ande até o canto oposto** — o perímetro azul se expande em tempo real acompanhando a seleção (até `35×35` tiles).
 3. Pressione **`F6` novamente** para copiar a área.
-   - Um **flash verde** confirmará visualmente a área salva e o modo **Preview 3D** abrirá automaticamente.
+   - Um **flash verde 3D** + confirmação no banner nativo do topo confirmam a área salva e o modo **Preview 3D** abre automaticamente.
 4. **Ande até o novo local** onde deseja reproduzir a construção:
    - O preview 3D acompanha seus passos mostrando os itens em **verde** (prontos para colar) ou **vermelho** (bloqueados por espaço, chunk travado, fora de estação ou sem saldo).
-   - No painel superior você vê o **custo total estimado** e pode ativar/desativar **Aspersores**, **Cercas**, **Pisos** e **Arar solo**.
-   - Pressione **`R`** (ou clique em **Girar 90°**) para rotacionar toda a área antes de colocar.
-   - Dê **Clique Esquerdo do Mouse** em qualquer lugar fora do painel para **colar**!
+   - O card nativo da HUD exibe quantos itens estão prontos/bloqueados e o **custo total estimado** com os ícones oficiais de moedas do jogo.
+   - Pressione **`R`** para rotacionar toda a área em 90° antes de colocar.
+   - Dê **Clique Esquerdo do Mouse** para **colar** tudo automaticamente (plantações, árvores, flores, animais, peixes, estradas, construções/decorações, aspersores, cercas, pisos e solo arado).
    - O preview permanece ativo caso você queira "carimbar" várias cópias seguidas.
-5. Pressione **`ESC`** quando terminar. Se quiser reutilizar a última área copiada depois, basta pressionar **`F7`**.
+5. Pressione **`ESC`** quando terminar (fecha apenas o modo Copiar/Colar, sem abrir o menu de pausa). Se quiser reutilizar a última área copiada depois, pressione **`F7`** (`[F7] Colar Área` aparece no rodapé).
 
 ### 4. Replicar Configuração em Placas de Área Idênticas (`F5`)
 Funciona com todas as placas delimitadoras de plantio (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.):
@@ -100,6 +112,13 @@ OnlyUnlockedSources = true
 
 [Loja]
 EnableShopBadges = true
+EnableShopSortPriority = true
+EnableShopUnlocksTab = true
+
+[Mods]
+EnableUnlockOverlay = true
+EnableAreaCopyPaste = true
+EnableSignSync = true
 
 [Overlay]
 ShowOnStart = false

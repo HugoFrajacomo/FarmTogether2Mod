@@ -27,6 +27,7 @@ public static class ShopBadgePatch
 
     internal static bool IsUnlockTab(ShopFarmScreen screen, int categoryIndex)
     {
+        if (Plugin.EnableShopUnlocksTab != null && !Plugin.EnableShopUnlocksTab.Value) return false;
         if (screen == null) return false;
         if (screen.ShopMode != ShopFarmScreen.ShopModes.Standard) return false;
         return _unlockTabIndices.TryGetValue(screen.Pointer, out int unlockIdx) && categoryIndex == unlockIdx;
@@ -68,6 +69,11 @@ public static class ShopBadgePatch
     public static void GetCategoryCount_Postfix(ShopFarmScreen __instance, ref int __result)
     {
         if (__instance == null) return;
+        if (Plugin.EnableShopUnlocksTab != null && !Plugin.EnableShopUnlocksTab.Value)
+        {
+            _unlockTabIndices.Remove(__instance.Pointer);
+            return;
+        }
         if (__instance.ShopMode != ShopFarmScreen.ShopModes.Standard) return;
 
         int unlockIdx = __result;
@@ -225,9 +231,13 @@ public static class ShopBadgePatch
             {
                 SortUnlockTabBySeasonOnly(managed);
             }
-            else
+            else if (Plugin.EnableShopSortPriority == null || Plugin.EnableShopSortPriority.Value)
             {
                 PromoteUnlockItemsToFront(managed);
+            }
+            else
+            {
+                return;
             }
 
             itemList.Clear();
@@ -247,7 +257,9 @@ public static class ShopBadgePatch
     [HarmonyPrefix]
     public static bool LocalPlayer_ContextualAction_Prefix(bool isAutoTractor, ref bool __result)
     {
-        if (!isAutoTractor && BlueprintBehaviour.IsInPastePreview)
+        if (!isAutoTractor &&
+            (Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value) &&
+            BlueprintBehaviour.IsInPastePreview)
         {
             __result = false;
             return false;
@@ -271,6 +283,72 @@ public static class ShopBadgePatch
         {
             SignSyncBehaviour.ActivePanel = null;
         }
+    }
+
+    // 11. PauseScreen hooks for native "Mods" button and wooden Mod Menu
+    [HarmonyPatch(typeof(PauseScreen), nameof(PauseScreen.Awake))]
+    [HarmonyPostfix]
+    public static void PauseScreen_Awake_Postfix(PauseScreen __instance)
+    {
+        ModMenuBehaviour.ActivePauseScreen = __instance;
+    }
+
+    [HarmonyPatch(typeof(PauseScreen), nameof(PauseScreen.OnInteractable))]
+    [HarmonyPostfix]
+    public static void PauseScreen_OnInteractable_Postfix(PauseScreen __instance, bool value)
+    {
+        if (value)
+        {
+            ModMenuBehaviour.ActivePauseScreen = __instance;
+            ModMenuBehaviour.Instance?.EnsurePauseModsButton(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(PauseScreen), nameof(PauseScreen.ActionBack))]
+    [HarmonyPrefix]
+    public static bool PauseScreen_ActionBack_Prefix()
+    {
+        if (ModMenuBehaviour.ShouldBlockPauseBack)
+        {
+            ModMenuBehaviour.Close();
+            return false;
+        }
+        return true;
+    }
+
+    // 12. Native HUD integration hooks for Area Copy-Paste (WidgetPlayerMode, WidgetCurrentItem, WidgetActions)
+    [HarmonyPatch(typeof(WidgetPlayerMode), nameof(WidgetPlayerMode.refresh))]
+    [HarmonyPostfix]
+    public static void WidgetPlayerMode_Refresh_Postfix(WidgetPlayerMode __instance)
+    {
+        BlueprintHudBridge.OnPlayerModeRefresh(__instance);
+    }
+
+    [HarmonyPatch(typeof(WidgetCurrentItem), nameof(WidgetCurrentItem.RefreshWidget))]
+    [HarmonyPrefix]
+    public static bool WidgetCurrentItem_RefreshWidget_Prefix(WidgetCurrentItem __instance)
+    {
+        return BlueprintHudBridge.OnCurrentItemRefresh(__instance);
+    }
+
+    [HarmonyPatch(typeof(WidgetActions), nameof(WidgetActions.RefreshWidget))]
+    [HarmonyPostfix]
+    public static void WidgetActions_RefreshWidget_Postfix(WidgetActions __instance)
+    {
+        BlueprintHudBridge.OnActionsRefresh(__instance);
+    }
+
+    // 13. Consume ESC when Copy-Paste is active so ESC exits Copy-Paste without also opening the Pause Menu
+    [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.Pause))]
+    [HarmonyPrefix]
+    public static bool LocalPlayer_Pause_Prefix()
+    {
+        if (BlueprintBehaviour.ShouldBlockPause)
+        {
+            BlueprintBehaviour.CancelFromPauseKey();
+            return false;
+        }
+        return true;
     }
 
     private static void PromoteUnlockItemsToFront(List<ItemDefinition> items)

@@ -45,6 +45,16 @@ public class SignSyncBehaviour : MonoBehaviour
 
     private void Update()
     {
+        if (Plugin.EnableSignSync != null && !Plugin.EnableSignSync.Value)
+        {
+            if (_nativeButtonObj != null && _nativeButtonObj.activeSelf)
+            {
+                _nativeButtonObj.SetActive(false);
+            }
+            _f5WasDown = false;
+            return;
+        }
+
         if (!IsPanelVisible())
         {
             _f5WasDown = false;
@@ -70,6 +80,8 @@ public class SignSyncBehaviour : MonoBehaviour
 
     private void OnGUI()
     {
+        if (Plugin.EnableSignSync != null && !Plugin.EnableSignSync.Value) return;
+
         bool hasStatus = !string.IsNullOrEmpty(_statusMessage) && Time.unscaledTime < _statusExpireTime;
         if (!hasStatus) return;
 

@@ -101,6 +101,15 @@ public class OverlayBehaviour : MonoBehaviour
 
     private void Update()
     {
+        if (Plugin.EnableUnlockOverlay != null && !Plugin.EnableUnlockOverlay.Value)
+        {
+            _visible = false;
+            _lastVisibleOverlay = false;
+            _f8WasDown = false;
+            _f9WasDown = false;
+            return;
+        }
+
         if (Application.isFocused)
         {
             bool f8Down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
@@ -203,14 +212,21 @@ public class OverlayBehaviour : MonoBehaviour
         return _lastVisibleOverlay && _lastOverlayRect.Contains(guiPoint);
     }
 
+    public static bool IsMouseInsideOverlay()
+    {
+        return _lastVisibleOverlay && _lastMouseInsideOverlay;
+    }
+
     private static bool _lastVisibleOverlay = false;
+    private static bool _lastMouseInsideOverlay = false;
     private static Rect _lastOverlayRect;
 
     private void OnGUI()
     {
-        if (!_visible || !UnlockTracker.HasActiveFarm)
+        if ((Plugin.EnableUnlockOverlay != null && !Plugin.EnableUnlockOverlay.Value) || !_visible || !UnlockTracker.HasActiveFarm)
         {
             _lastVisibleOverlay = false;
+            _lastMouseInsideOverlay = false;
             return;
         }
 
@@ -244,6 +260,11 @@ public class OverlayBehaviour : MonoBehaviour
         Rect panelRect = new Rect(x, y, w, h);
         _lastVisibleOverlay = true;
         _lastOverlayRect = panelRect;
+        var ev = Event.current;
+        if (ev != null)
+        {
+            _lastMouseInsideOverlay = panelRect.Contains(ev.mousePosition);
+        }
 
         HandleDraggingAndScroll(new Rect(x, y, w - 54f, 32f), panelRect);
 
