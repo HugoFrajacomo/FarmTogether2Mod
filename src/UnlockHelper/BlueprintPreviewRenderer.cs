@@ -25,6 +25,12 @@ public sealed class BlueprintPreviewRenderer
     private Material _matRecycleBorder;
     private Material _matRecycleFill;
     private Material _matRecycleSafe;
+    private Material _matTerraformRaiseBorder;
+    private Material _matTerraformRaiseFill;
+    private Material _matTerraformLowerBorder;
+    private Material _matTerraformLowerFill;
+    private Material _matTerraformSideBorder;
+    private Material _matTerraformSideFill;
     private Material _matPasteBorderOk;
     private Material _matPasteBorderWarn;
     private Material _matTileValid;
@@ -136,6 +142,14 @@ public sealed class BlueprintPreviewRenderer
         _matRecycleBorder = CreateTranslucentMaterial(baseMat, new Color(1.0f, 0.22f, 0.20f, 0.96f));
         _matRecycleFill = CreateTranslucentMaterial(baseMat, new Color(0.95f, 0.20f, 0.18f, 0.36f));
         _matRecycleSafe = CreateTranslucentMaterial(baseMat, new Color(0.60f, 0.66f, 0.72f, 0.18f));
+
+        // Color-coded Area Terraform preview materials (Green=Raise, Orange=Lower, Purple=Side)
+        _matTerraformRaiseBorder = CreateTranslucentMaterial(baseMat, new Color(0.18f, 0.96f, 0.48f, 0.96f));
+        _matTerraformRaiseFill = CreateTranslucentMaterial(baseMat, new Color(0.16f, 0.88f, 0.42f, 0.30f));
+        _matTerraformLowerBorder = CreateTranslucentMaterial(baseMat, new Color(1.00f, 0.58f, 0.12f, 0.96f));
+        _matTerraformLowerFill = CreateTranslucentMaterial(baseMat, new Color(0.98f, 0.52f, 0.10f, 0.32f));
+        _matTerraformSideBorder = CreateTranslucentMaterial(baseMat, new Color(0.72f, 0.40f, 1.00f, 0.96f));
+        _matTerraformSideFill = CreateTranslucentMaterial(baseMat, new Color(0.66f, 0.34f, 0.96f, 0.30f));
 
         // Save confirmation flash (emerald green / bright glow)
         _matFlashBorder = CreateTranslucentMaterial(baseMat, new Color(0.25f, 1.0f, 0.55f, 0.95f));
@@ -453,6 +467,77 @@ public sealed class BlueprintPreviewRenderer
         }
 
         DrawDashedPerimeter(_root, _spawned, farm, minX, maxX, minY, maxY, axisX, axisY, tileSize, _matRecycleBorder, 0.14f, 0.16f);
+    }
+
+    public void RenderTerraformSelection(
+        FarmData farm,
+        FarmTileId cornerA,
+        FarmTileId cornerB,
+        TerraformPreviewStyle style,
+        HashSet<int> validTileHashes)
+    {
+        Clear();
+        if (farm == null) return;
+
+        EnsureRootAndMaterials();
+
+        int minX = Math.Min(cornerA._TileX, cornerB._TileX);
+        int maxX = Math.Max(cornerA._TileX, cornerB._TileX);
+        int minY = Math.Min(cornerA._TileY, cornerB._TileY);
+        int maxY = Math.Max(cornerA._TileY, cornerB._TileY);
+
+        if (maxX - minX + 1 > AreaBlueprint.MaxSelectionSpan) maxX = minX + AreaBlueprint.MaxSelectionSpan - 1;
+        if (maxY - minY + 1 > AreaBlueprint.MaxSelectionSpan) maxY = minY + AreaBlueprint.MaxSelectionSpan - 1;
+
+        GetTileAxes(farm, cornerA, out Vector3 axisX, out Vector3 axisY, out float tileSize);
+
+        Material borderMat;
+        Material validFillMat;
+        switch (style)
+        {
+            case TerraformPreviewStyle.Lower:
+                borderMat = _matTerraformLowerBorder;
+                validFillMat = _matTerraformLowerFill;
+                break;
+            case TerraformPreviewStyle.Side:
+                borderMat = _matTerraformSideBorder;
+                validFillMat = _matTerraformSideFill;
+                break;
+            default:
+                borderMat = _matTerraformRaiseBorder;
+                validFillMat = _matTerraformRaiseFill;
+                break;
+        }
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                var id = new FarmTileId((short)x, (short)y);
+                var tile = AreaBlueprint.SafeGetTile(farm, id);
+                if (tile == null) continue;
+
+                bool valid = validTileHashes == null || validTileHashes.Contains(id.EncodeToInt);
+                SpawnCube(_root, _spawned,
+                    tile.WorldPosition + new Vector3(0f, 0.08f, 0f),
+                    new Vector3(tileSize * 0.94f, 0.06f, tileSize * 0.94f),
+                    Quaternion.identity,
+                    valid ? validFillMat : _matTileBlocked);
+            }
+        }
+
+        DrawDashedPerimeter(_root, _spawned, farm, minX, maxX, minY, maxY, axisX, axisY, tileSize, borderMat, 0.14f, 0.16f);
+
+        // Corner A pillar marker
+        var tileA = AreaBlueprint.SafeGetTile(farm, cornerA);
+        if (tileA != null)
+        {
+            SpawnCube(_root, _spawned,
+                tileA.WorldPosition + new Vector3(0f, 0.35f, 0f),
+                new Vector3(tileSize * 0.22f, 0.65f, tileSize * 0.22f),
+                Quaternion.identity,
+                borderMat);
+        }
     }
 
     private void DrawDashedPerimeter(

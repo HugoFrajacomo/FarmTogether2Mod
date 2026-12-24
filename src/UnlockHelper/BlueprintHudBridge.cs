@@ -83,6 +83,12 @@ public static class BlueprintHudBridge
         string bannerText = BlueprintBehaviour.GetExternalBannerText();
 
         if (string.IsNullOrEmpty(bannerText) &&
+            (Plugin.EnableAreaTerraform == null || Plugin.EnableAreaTerraform.Value))
+        {
+            bannerText = AreaTerraformBehaviour.GetNativeModeBannerText();
+        }
+
+        if (string.IsNullOrEmpty(bannerText) &&
             (Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value))
         {
             bannerText = AreaRecycleBehaviour.GetNativeModeBannerText();
@@ -135,11 +141,13 @@ public static class BlueprintHudBridge
 
         bool copyEnabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
         bool recycleEnabled = Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value;
+        bool terraformEnabled = Plugin.EnableAreaTerraform == null || Plugin.EnableAreaTerraform.Value;
 
-        bool showRecycle = recycleEnabled && AreaRecycleBehaviour.IsActive;
-        bool showCopyPaste = !showRecycle && copyEnabled && BlueprintBehaviour.IsActiveMode;
+        bool showTerraform = terraformEnabled && AreaTerraformBehaviour.IsSelecting;
+        bool showRecycle = !showTerraform && recycleEnabled && AreaRecycleBehaviour.IsActive;
+        bool showCopyPaste = !showTerraform && !showRecycle && copyEnabled && BlueprintBehaviour.IsActiveMode;
 
-        if (!showRecycle && !showCopyPaste)
+        if (!showTerraform && !showRecycle && !showCopyPaste)
         {
             if (_wasOverridingCurrentItem)
             {
@@ -160,7 +168,41 @@ public static class BlueprintHudBridge
             widget.CanvasEnabled = true;
             widget.ResetProgress();
 
-            if (showRecycle)
+            if (showTerraform)
+            {
+                var (sw, sh) = AreaTerraformBehaviour.GetSelectionDimensions();
+                var eval = AreaTerraformBehaviour.LastEval;
+                if (eval != null)
+                {
+                    string header = eval.Mode == Logic.TerraformModes.Side
+                        ? $"<color=#6A1B9A>Borda em Área</color> ({sw}x{sh})"
+                        : (eval.IsRaise
+                            ? $"<color=#1B5E20>Elevar Terreno</color> ({sw}x{sh})"
+                            : $"<color=#BF360C>Rebaixar Terreno</color> ({sw}x{sh})");
+                    SetTmp(widget.NameLabel, header);
+
+                    widget.InfoEnabled = true;
+                    string statusLine = eval.BlockedCount > 0
+                        ? $"<color=#2E7D32><b>Válidos: {eval.ValidCount}</b></color>  •  <color=#C62828><b>Bloq.: {eval.BlockedCount}</b></color>"
+                        : $"<color=#2E7D32><b>Válidos: {eval.ValidCount}</b></color> ({sw * sh} tiles)";
+                    SetTmp(widget.InfoLabel, statusLine);
+
+                    widget.ActionEnabled = true;
+                    string hint = eval.Mode == Logic.TerraformModes.Side
+                        ? "Clique Esq. no Canto B para aplicar"
+                        : "Clique Esq. para aplicar • Z alterna";
+                    SetTmp(widget.ActionLabel, hint);
+                }
+                else
+                {
+                    SetTmp(widget.NameLabel, $"Terreno em Área ({sw}x{sh})");
+                    widget.InfoEnabled = true;
+                    SetTmp(widget.InfoLabel, $"{sw * sh} tiles selecionados");
+                    widget.ActionEnabled = true;
+                    SetTmp(widget.ActionLabel, "Clique Esq. no Canto B para aplicar");
+                }
+            }
+            else if (showRecycle)
             {
                 var (sw, sh) = AreaRecycleBehaviour.GetSelectionDimensions();
                 var eval = AreaRecycleBehaviour.LastEval;
@@ -248,11 +290,12 @@ public static class BlueprintHudBridge
             bool copyEnabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
             bool presetsEnabled = Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value;
             bool recycleEnabled = Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value;
+            bool terraformEnabled = Plugin.EnableAreaTerraform == null || Plugin.EnableAreaTerraform.Value;
 
             var player = wa.Player;
             bool onFarm = player != null && player.IsInFarm && !player.IsBusy;
 
-            if (!onFarm || (!copyEnabled && !presetsEnabled && !recycleEnabled))
+            if (!onFarm || (!copyEnabled && !presetsEnabled && !recycleEnabled && !terraformEnabled))
             {
                 SetActiveSafe(_actCopy, false);
                 SetActiveSafe(_actPaste, false);
@@ -264,7 +307,35 @@ public static class BlueprintHudBridge
                 return;
             }
 
-            if (recycleEnabled && AreaRecycleBehaviour.IsActive)
+            if (terraformEnabled && AreaTerraformBehaviour.IsSelecting)
+            {
+                HideConflictingGameActions(wa);
+
+                // Keep FT2's native [Z] Raise/Lower prompt visible in Height mode!
+                var eval = AreaTerraformBehaviour.LastEval;
+                if (eval == null || eval.Mode == Logic.TerraformModes.Height)
+                {
+                    SetActiveSafe(wa.TerraformUpDown, true);
+                }
+
+                string applyLabel = (eval != null && eval.Mode == Logic.TerraformModes.Side)
+                    ? "Aplicar Borda"
+                    : ((eval == null || eval.IsRaise) ? "Elevar Área" : "Rebaixar Área");
+
+                SetPromptText(_actPaste, "Clique Esq.", applyLabel);
+                SetPromptText(_actCancel, "ESC", "Cancelar Seleção");
+
+                SetActiveSafe(_actCopy, false);
+                SetActiveSafe(_actPaste, true);
+                SetActiveSafe(_actRotate, false);
+                SetActiveSafe(_actSave, false);
+                SetActiveSafe(_actRecycle, false);
+                SetActiveSafe(_actCancel, true);
+
+                int tfHash = 40 + (eval == null ? 0 : (eval.Mode == Logic.TerraformModes.Side ? 3 : (eval.IsRaise ? 1 : 2)));
+                RebuildIfStateChanged(wa, tfHash);
+            }
+            else if (recycleEnabled && AreaRecycleBehaviour.IsActive)
             {
                 HideConflictingGameActions(wa);
 

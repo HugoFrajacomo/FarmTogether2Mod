@@ -56,7 +56,7 @@ Caso prefira fazer tudo manualmente:
 
 ### 0. Mod Menu Nativo com Paginação (`ESC → Mods`)
 - Dentro da fazenda, pressione **`ESC`** para abrir o Menu de Pausa e clique em **`Mods`**.
-- As opções do menu de pausa são substituídas no próprio painel pelas **12 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
+- As opções do menu de pausa são substituídas no próprio painel pelas **13 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
   - `Indicadores na Loja`
   - `Ordenação na Loja`
   - `Aba "Desbloqueios"`
@@ -69,6 +69,7 @@ Caso prefira fazer tudo manualmente:
   - `Presets de Blueprints`
   - `Alcance Aspersores/Peões`
   - `Reciclar Área (F4)`
+  - `Terreno em Área`
 - Todas as alterações têm **efeito imediato** e são salvas automaticamente. Clique em **`Voltar`** (ou pressione **`ESC`**) para retornar ao Menu de Pausa.
 
 ### 1. Loja e Progressão (Indicadores, Detalhes, Lucro/h e Missões)
@@ -118,7 +119,14 @@ Todo o fluxo é integrado à HUD nativa do jogo (barra de atalhos no rodapé, ba
 2. Caminhe até o canto oposto e pressione **`F4`** novamente para abrir o diálogo nativo **Sim/Não** com o reembolso total normal do jogo.
 3. Confirme (**Sim / Enter**) para reciclar plantações, árvores, flores, animais, lagos, estradas, aspersores, construções/decorações e cercas da quadra inteira (Casas, Minas, estruturas internas e construções parciais são protegidas automaticamente). Pressione **`ESC`** para cancelar a qualquer momento.
 
-### 7. Replicar Configuração em Placas de Área Idênticas (`F5`)
+### 7. Terreno em Área (Colinas, Declives e Estilo de Borda)
+Funciona automaticamente ao selecionar qualquer ferramenta de terreno na loja (Elevação/Declive ou Estilo de Borda):
+1. Dê o **1º Clique Esquerdo** no **Ponto A** — um preview 3D colorido aparece (**verde** = Elevar, **laranja** = Rebaixar, **roxo** = Estilo de Borda, **vermelho** = Bloqueado).
+2. Caminhe até o **Ponto B** (você pode apertar **`Z`** a qualquer momento para alternar **Elevar ↔ Rebaixar** ao vivo).
+3. Dê o **2º Clique Esquerdo** para aplicar `+1`/`-1` nível ou a troca de rampa/parede em toda a área selecionada (para ajustar apenas 1 tile, basta dar 2 cliques no mesmo tile).
+4. Pressione **`ESC`** 1 vez para cancelar apenas a seleção atual mantendo a ferramenta na mão, ou 2 vezes para sair do modo terreno.
+
+### 8. Replicar Configuração em Placas de Área Idênticas (`F5`)
 Funciona com todas as placas delimitadoras de plantio (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.):
 1. Abra o menu **Configurar Área** em uma placa e ajuste **Largura**, **Profundidade**, **Plantar #1–#4**, **Exigir replantio** e **Apenas plantas de missões**.
 2. Clique no botão **`[F5] Replicar (X)`** no rodapé do menu (ao lado de **Voltar | Copiar**) ou pressione **`F5`**.
@@ -151,6 +159,7 @@ EnableSignSync = true
 EnableBlueprintPresets = true
 EnableCoverageOverlay = true
 EnableAreaRecycle = true
+EnableAreaTerraform = true
 
 [Overlay]
 ShowOnStart = false

@@ -324,10 +324,10 @@ public static class ShopBadgePatch
         }
     }
 
-    // 9. Block normal farm left-click interact/plant while in Blueprint Paste Preview, Area Recycle, or Preset Library
+    // 9. Block normal farm left-click interact/plant while in Blueprint Paste Preview, Area Recycle, Preset Library, or Area Terraform
     [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.ContextualAction))]
     [HarmonyPrefix]
-    public static bool LocalPlayer_ContextualAction_Prefix(bool isAutoTractor, ref bool __result)
+    public static bool LocalPlayer_ContextualAction_Prefix(LocalPlayer __instance, bool pressed, bool isAutoTractor, ref bool __result)
     {
         if (!isAutoTractor)
         {
@@ -342,6 +342,28 @@ public static class ShopBadgePatch
                 __result = false;
                 return false;
             }
+
+            if (AreaTerraformBehaviour.ShouldInterceptClick(__instance, isAutoTractor))
+            {
+                if (pressed)
+                {
+                    AreaTerraformBehaviour.OnPrimaryClick(__instance);
+                }
+                __result = false;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // 9c. 1st ESC / CancelTerraform cancels only Point A->B selection, keeping the Terraform tool equipped
+    [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.CancelTerraform))]
+    [HarmonyPrefix]
+    public static bool LocalPlayer_CancelTerraform_Prefix()
+    {
+        if (AreaTerraformBehaviour.TryConsumeCancel())
+        {
+            return false;
         }
         return true;
     }
@@ -430,7 +452,7 @@ public static class ShopBadgePatch
         BlueprintHudBridge.OnActionsRefresh(__instance);
     }
 
-    // 13. Consume ESC when Preset Library, Area Recycle, or Copy-Paste is active without opening Pause Menu
+    // 13. Consume ESC when Preset Library, Area Terraform, Area Recycle, or Copy-Paste is active without opening Pause Menu
     [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.Pause))]
     [HarmonyPrefix]
     public static bool LocalPlayer_Pause_Prefix()
@@ -438,6 +460,11 @@ public static class ShopBadgePatch
         if (BlueprintLibraryUI.ShouldBlockPause)
         {
             BlueprintLibraryUI.Close();
+            return false;
+        }
+        if (AreaTerraformBehaviour.ShouldBlockPause)
+        {
+            AreaTerraformBehaviour.TryConsumeCancel();
             return false;
         }
         if (AreaRecycleBehaviour.ShouldBlockPause)

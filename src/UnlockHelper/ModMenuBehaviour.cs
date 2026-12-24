@@ -271,7 +271,8 @@ public class ModMenuBehaviour : MonoBehaviour
             ("Replicar Placas (F5)", Plugin.EnableSignSync),
             ("Presets de Blueprints", Plugin.EnableBlueprintPresets),
             ("Alcance Aspersores/Peões", Plugin.EnableCoverageOverlay),
-            ("Reciclar Área (F4)", Plugin.EnableAreaRecycle)
+            ("Reciclar Área (F4)", Plugin.EnableAreaRecycle),
+            ("Terreno em Área", Plugin.EnableAreaTerraform)
         };
 
         float rowHeight = ComputeRowHeight(_modsButtonObj);

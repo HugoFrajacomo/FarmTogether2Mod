@@ -1,6 +1,6 @@
 # Farm Together 2 — Unlock Helper & Construction Suite Mod
 
-Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo para auxiliar na progressão de desbloqueios, rentabilidade, missões, construção rápida (Copiar/Colar, Presets salvos, alcance de Aspersores/Peões, Reciclar Área) e gerenciamento de placas de área.
+Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo para auxiliar na progressão de desbloqueios, rentabilidade, missões, construção rápida (Copiar/Colar, Presets salvos, alcance de Aspersores/Peões, Reciclar Área, Terreno em Área) e gerenciamento de placas de área.
 
 > 📖 **Quer o guia completo passo a passo?** Leia o [TUTORIAL.md](TUTORIAL.md).
 
@@ -10,7 +10,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ### 1. Mod Menu Nativo com Paginação no Menu de Pausa (`ESC → Mods`)
 - Botão nativo **`Mods`** integrado diretamente no **Menu de Pausa (`ESC`)** com troca *in-place* no próprio painel (perfeitamente alinhado em 16:9 e Ultrawide) e paginação de até **8 mods por página** (`[◀ Ant.] | [Voltar] | [Próx. ▶]`).
-- **12 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
+- **13 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
   - Indicadores na Loja `[Nv.X/Y]`
   - Ordenação na Loja
   - Aba `"Desbloqueios"`
@@ -23,6 +23,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Presets de Blueprints (`G` / `F10`)
   - Alcance Aspersores/Peões
   - Reciclar Área (`F4`)
+  - Terreno em Área (Colinas/Declives/Bordas)
 
 ### 2. Loja e Progressão (100% Integrado à UI do Jogo)
 - **Indicador `[Nv.X/Y]` em preto e negrito** diretamente nos cards da loja para itens que ainda desbloqueiam novos itens.
@@ -48,6 +49,9 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 - **Reciclar Área Retangular (`F4`):**
   - `F4` no Canto A → caminhe até o Canto B (preview vermelho tracejado + quantidade de itens e reembolso normal do jogo no HUD nativo) → `F4` novamente abre o diálogo nativo **Sim/Não** antes de limpar toda a quadra (incluindo cercas, aspersores, itens e construções/decorações).
   - **Segurança:** Casas, Minas, estruturas internas e construções parcialmente selecionadas são ignoradas automaticamente.
+- **Terreno em Área (Colinas, Declives e Estilo de Borda):**
+  - Sempre que você seleciona a ferramenta nativa de terreno do jogo, o **Clique Esquerdo** marca **Ponto A → Ponto B** (até `35×35` tiles) com preview 3D colorido em tempo real (**verde** = Elevar, **laranja** = Rebaixar, **roxo** = Estilo de Borda, **vermelho** = Bloqueado).
+  - Pressione **`Z`** ao vivo durante a seleção para alternar **Elevar ↔ Rebaixar**; no 2º clique toda a área sobe/desce `+1`/`-1` nível (em passadas ordenadas por altura) ou troca o estilo de rampa/parede. 1º `ESC` limpa só a seleção mantendo a ferramenta na mão; 2º `ESC` sai do modo terreno.
 
 ### 4. Replicar Configuração em Placas de Área Idênticas (`F5`)
 - Adiciona o **botão nativo `[F5] Replicar (X)`** diretamente no rodapé do menu **Configurar Área** (ao lado de **Voltar | Copiar**) em todas as placas delimitadoras (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.).
@@ -59,7 +63,8 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 | Tecla / Ação | Função |
 |---|---|
-| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (12 chaves independentes em 2 páginas) |
+| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (13 chaves independentes em 2 páginas) |
+| **Clique Esq.** (no modo Terreno) | Marca Ponto A → Ponto B para elevar, rebaixar (`Z` alterna ao vivo) ou trocar estilo de borda em área |
 | **`F4`** (1ª / 2ª vez) | Seleciona Canto A → Canto B para **Reciclar Área** (preview vermelho + diálogo nativo com reembolso) |
 | **`F5`** (no menu da placa) | Replica a configuração atual para todas as placas idênticas na fazenda |
 | **`F6`** (1ª vez) | Marca o 1º canto da área a copiar (perímetro tracejado azul) |
@@ -96,7 +101,7 @@ FarmTogether2Mod/
 ├── dist/
 │   └── BepInEx/
 │       ├── plugins/UnlockHelper/
-│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.3.0)
+│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.4.0)
 │       └── config/
 │           └── com.unlockhelper.ft2.cfg       # Configuração padrão
 └── src/

@@ -12,12 +12,12 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.unlockhelper.ft2";
     public const string PluginName = "Farm Together 2 Unlock Helper";
-    public const string PluginVersion = "1.3.0";
+    public const string PluginVersion = "1.4.0";
 
     internal static Plugin Instance;
     internal static ManualLogSource Logger;
 
-    // 12 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
+    // 13 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
     internal static ConfigEntry<bool> EnableShopBadges;
     internal static ConfigEntry<bool> EnableShopSortPriority;
     internal static ConfigEntry<bool> EnableShopUnlocksTab;
@@ -30,6 +30,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> EnableBlueprintPresets;
     internal static ConfigEntry<bool> EnableCoverageOverlay;
     internal static ConfigEntry<bool> EnableAreaRecycle;
+    internal static ConfigEntry<bool> EnableAreaTerraform;
 
     // Extra overlay default preferences
     internal static ConfigEntry<bool> ShowOnStart;
@@ -121,6 +122,12 @@ public class Plugin : BasePlugin
             true,
             "Habilitar a ferramenta de Reciclar Área Retangular com preview e confirmação (F4).");
 
+        EnableAreaTerraform = Config.Bind(
+            "Mods",
+            "EnableAreaTerraform",
+            true,
+            "Habilitar seleção de área (Ponto A -> Ponto B com Clique Esq.) ao ajustar colinas, declives e bordas do terreno.");
+
         DefaultOnlyCurrentSeason = Config.Bind(
             "Filtros",
             "OnlyCurrentSeason",
@@ -138,6 +145,7 @@ public class Plugin : BasePlugin
         AddComponent<BlueprintLibraryUI>();
         AddComponent<CoverageOverlayBehaviour>();
         AddComponent<AreaRecycleBehaviour>();
+        AddComponent<AreaTerraformBehaviour>();
         AddComponent<SignSyncBehaviour>();
         AddComponent<ModMenuBehaviour>();
 

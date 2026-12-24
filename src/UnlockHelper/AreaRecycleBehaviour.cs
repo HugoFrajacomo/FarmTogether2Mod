@@ -214,6 +214,7 @@ public class AreaRecycleBehaviour : MonoBehaviour
             if (_mode == RecycleMode.Idle)
             {
                 BlueprintBehaviour.CancelFromExternal();
+                AreaTerraformBehaviour.CancelFromExternal();
                 _cornerA = player.CurrentTileId;
                 _cornerB = _cornerA;
                 _lastTileId = _cornerA;

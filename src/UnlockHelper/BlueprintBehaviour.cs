@@ -134,6 +134,7 @@ public class BlueprintBehaviour : MonoBehaviour
         }
 
         AreaRecycleBehaviour.CancelFromExternal();
+        AreaTerraformBehaviour.CancelFromExternal();
         Instance._blueprint = bp;
         Instance._rotation = 0;
         Instance._mode = BuilderMode.PastePreview;
@@ -304,11 +305,13 @@ public class BlueprintBehaviour : MonoBehaviour
         if (canAct && f6 && !_f6WasDown)
         {
             AreaRecycleBehaviour.CancelFromExternal();
+            AreaTerraformBehaviour.CancelFromExternal();
             OnPressF6(farm, player);
         }
         if (canAct && f7 && !_f7WasDown)
         {
             AreaRecycleBehaviour.CancelFromExternal();
+            AreaTerraformBehaviour.CancelFromExternal();
             OnPressF7(farm, player);
         }
         if (canAct && g && !_gWasDown &&
