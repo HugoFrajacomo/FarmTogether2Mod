@@ -10,10 +10,11 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ### 1. Mod Menu Nativo com Paginação no Menu de Pausa (`ESC → Mods`)
 - Botão nativo **`Mods`** integrado diretamente no **Menu de Pausa (`ESC`)** com troca *in-place* no próprio painel (perfeitamente alinhado em 16:9 e Ultrawide) e paginação de até **8 mods por página** (`[◀ Ant.] | [Voltar] | [Próx. ▶]`).
-- **14 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
+- **15 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
   - Indicadores na Loja `[Nv.X/Y]`
   - Ordenação na Loja
   - Aba `"Desbloqueios"`
+  - Aba `"Cores"` na Loja (filtro visual de variantes por cor)
   - Detalhes de Desbloqueio (nome do item + quantidade na fazenda)
   - Lucro e XP por Hora
   - Alertas de Missão na Loja
@@ -26,15 +27,19 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Terreno em Área (Colinas/Declives/Bordas)
   - Áreas dos Ajudantes no Mapa (`M`)
 
-### 2. Loja e Progressão (100% Integrado à UI do Jogo)
-- **Indicador `[Nv.X/Y]` em preto e negrito** diretamente nos cards da loja para itens que ainda desbloqueiam novos itens.
+### 2. Loja, Progressão e Variantes de Cor (100% Integrado à UI do Jogo)
+- **Indicador `[Nv.X/Y]` em vermelho e negrito no canto superior direito** dos cards da loja para itens que ainda desbloqueiam novos itens (mantendo o preço/tempo na parte inferior limpo).
 - **Nova aba `"Desbloqueios"` com ícone próprio** (silhueta branca de cadeado aberto com estrela no estilo oficial do jogo), reunindo todos os itens liberados que ainda desbloqueiam novos itens, **separados apenas por estações**.
+- **Nova aba `"Cores"` com filtro visual de variantes:**
+  - Ícone próprio de **paleta de tinta** reunindo todos os itens desbloqueados que possuem variantes de cor (Decorações, Construções, Cercas, Estradas, Pisos, Marcadores e Casas).
+  - **Barra nativa de bolinhas de cor clicáveis** (`Todas` + 12 cores: Vermelho, Laranja, Amarelo, Verde, Ciano, Azul, Roxo, Rosa, Branco, Cinza, Preto, Marrom) + botão **`[V] Cor: ...`** no rodapé.
+  - Ao selecionar uma cor, filtra e exibe os itens **já pré-selecionados naquela cor** (no card, no preview 3D lateral e ao posicionar na fazenda), mantendo a tecla `X` funcional para alternar outros tons.
 - **Detalhes enriquecidos no painel direito da loja (`ShopFarmDetailsWidget`):**
-  - **`Desbloqueia`**: mostra o nome exato do próximo item + nível necessário.
+  - **`Desbloqueia`**: exibido em 2 linhas com quebra automática (sem sobreposição), mostrando o nome exato do próximo item + nível necessário.
   - **`Na fazenda`**: mostra quantos daquele item já estão plantados/colocados na fazenda atual.
   - **`Lucro/hora` e `XP/hora`**: calcula o **Lucro Líquido/h** (descontando custo de replantio em plantações/ervas) e **XP/h** com os ícones nativos de moedas e XP do jogo.
   - **`Missão`**: exibe o progresso atual da missão e alerta quando há `0 plantados`.
-- **Alertas e prioridade de Missões na loja:** cards de itens pedidos em missões ativas exibem o progresso **`[120/250]`** + **selo visual `!`** no canto superior direito quando há **0 plantados**, subindo automaticamente para o topo da categoria.
+- **Alertas e prioridade de Missões na loja:** cards de itens pedidos em missões ativas exibem o progresso **`[120/250]`** + **selo visual `!`** no canto inferior direito quando há **0 plantados**, subindo automaticamente para o topo da categoria.
 - **Overlay flutuante opcional (`F8`):** mostra nível atual/alvo, barra de XP, quantos já estão plantados e o que será desbloqueado.
 
 ### 3. Suíte de Construção e Organização (100% HUD Nativa)
@@ -47,12 +52,6 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Pressione **`F10`** na fazenda para abrir a biblioteca paginada de presets salvos (reutilizáveis mesmo após fechar o jogo ou em outras fazendas), carregar direto para o Preview 3D ou excluir com confirmação nativa.
 - **Sobreposição de Alcance de Aspersores e Peões:**
   - Ativa automaticamente ao segurar um **Aspersor** (`3×3`) ou **Peão** (`13×13`) na loja para posicionar: mostra a cobertura dos já colocados em **ciano**, a nova área em **verde-água** e sobreposições (2+ coberturas) em **âmbar/laranja**.
-- **Áreas das Barracas do Ajudante no Mapa (`M`):**
-  - Destaca automaticamente no mapa da fazenda a área exata de atuação configurada de cada **Barraca do Ajudante** (respeitando largura, altura, rotação e alinhamento Centro/Canto/Lado, acompanhando qualquer nível de zoom):
-    - **Ciano:** ajudante ativo/trabalhando.
-    - **Laranja-avermelhado:** ajudante parado / sem energia.
-    - **Dourado suave:** regiões onde dois ou mais ajudantes se sobrepõem.
-    - **Quadrado destacado:** posição exata da própria Barraca do Ajudante.
 - **Reciclar Área Retangular (`F4`):**
   - `F4` no Canto A → caminhe até o Canto B (preview vermelho tracejado + quantidade de itens e reembolso normal do jogo no HUD nativo) → `F4` novamente abre o diálogo nativo **Sim/Não** antes de limpar toda a quadra (incluindo cercas, aspersores, itens e construções/decorações).
   - **Segurança:** Casas, Minas, estruturas internas e construções parcialmente selecionadas são ignoradas automaticamente.
@@ -70,8 +69,8 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 | Tecla / Ação | Função |
 |---|---|
-| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (14 chaves independentes em 2 páginas) |
-| **`M`** (Mapa da Fazenda) | Exibe automaticamente as áreas de atuação de cada Barraca do Ajudante no mapa |
+| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (15 chaves independentes em 2 páginas) |
+| **`V`** (na aba `Cores` da Loja) | Alterna entre as cores disponíveis na aba `Cores` |
 | **Clique Esq.** (no modo Terreno) | Marca Ponto A → Ponto B para elevar, rebaixar (`Z` alterna ao vivo) ou trocar estilo de borda em área |
 | **`F4`** (1ª / 2ª vez) | Seleciona Canto A → Canto B para **Reciclar Área** (preview vermelho + diálogo nativo com reembolso) |
 | **`F5`** (no menu da placa) | Replica a configuração atual para todas as placas idênticas na fazenda |
@@ -109,7 +108,7 @@ FarmTogether2Mod/
 ├── dist/
 │   └── BepInEx/
 │       ├── plugins/UnlockHelper/
-│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.5.0)
+│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.6.0)
 │       └── config/
 │           └── com.unlockhelper.ft2.cfg       # Configuração padrão
 └── src/

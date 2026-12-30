@@ -56,10 +56,11 @@ Caso prefira fazer tudo manualmente:
 
 ### 0. Mod Menu Nativo com Paginação (`ESC → Mods`)
 - Dentro da fazenda, pressione **`ESC`** para abrir o Menu de Pausa e clique em **`Mods`**.
-- As opções do menu de pausa são substituídas no próprio painel pelas **14 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
+- As opções do menu de pausa são substituídas no próprio painel pelas **15 chaves independentes (`Ativado` / `Desativado`)**, paginadas em até **8 itens por página** com a barra **`[◀ Ant.] | [Voltar] | [Próx. ▶]`**:
   - `Indicadores na Loja`
   - `Ordenação na Loja`
   - `Aba "Desbloqueios"`
+  - `Aba "Cores" na Loja`
   - `Detalhes de Desbloqueio`
   - `Lucro e XP por Hora`
   - `Alertas de Missão na Loja`
@@ -73,12 +74,15 @@ Caso prefira fazer tudo manualmente:
   - `Áreas dos Ajudantes no Mapa`
 - Todas as alterações têm **efeito imediato** e são salvas automaticamente. Clique em **`Voltar`** (ou pressione **`ESC`**) para retornar ao Menu de Pausa.
 
-### 1. Loja e Progressão (Indicadores, Detalhes, Lucro/h e Missões)
+### 1. Loja, Progressão e Aba "Cores"
 - Abra a **Loja da Fazenda** normalmente:
-  - Todos os itens que ainda precisam subir de nível para desbloquear outro item exibem **`[Nv.Atual/Alvo]`** em preto e negrito (ex.: `[Nv.17/20]`).
-  - Itens pedidos em **missões ativas** exibem o progresso **`[120/250]`** no card e um **selo `!`** no canto superior direito quando há **0 plantados**, subindo automaticamente para o topo da categoria (seguidos pelos itens de desbloqueio).
-  - Na última aba da loja (ícone de cadeado aberto com estrela), clique em **`Desbloqueios`** para ver todos os itens com desbloqueios pendentes **separados apenas por estação**.
-  - No **painel direito de detalhes** de qualquer item, você vê automaticamente **`Missão`** (quando ativo), **`Desbloqueia`** (nome do próximo item + nível), **`Na fazenda`** (quantidade atual), **`Lucro/hora`** (lucro líquido descontando replantio) e **`XP/hora`**.
+  - Todos os itens que ainda precisam subir de nível para desbloquear outro item exibem **`[Nv.Atual/Alvo]`** em **vermelho e negrito no canto superior direito** do card (ex.: `[Nv.17/20]`).
+  - Itens pedidos em **missões ativas** exibem o progresso **`[120/250]`** no card e um **selo `!`** no canto inferior direito quando há **0 plantados**, subindo automaticamente para o topo da categoria (seguidos pelos itens de desbloqueio).
+  - Na aba **`Desbloqueios`** (ícone de cadeado aberto com estrela), você vê todos os itens com desbloqueios pendentes **separados apenas por estação**.
+  - Na aba **`Cores`** (ícone de paleta de tinta), você vê todos os itens desbloqueados que possuem variantes de cor:
+    - Clique em qualquer **bolinha colorida** na barra superior (ou pressione **`V`** / botão **`[V] Cor: ...`** no rodapé) para filtrar por cor (**Vermelho, Laranja, Amarelo, Verde, Ciano, Azul, Roxo, Rosa, Branco, Cinza, Preto, Marrom**).
+    - Todos os itens exibidos já ficam **automaticamente setados na variante da cor escolhida** (e você ainda pode apertar `X` em um item para alternar outros tons).
+  - No **painel direito de detalhes** de qualquer item, você vê automaticamente **`Missão`** (quando ativo), **`Desbloqueia`** (em 2 linhas com quebra automática), **`Na fazenda`** (quantidade atual), **`Lucro/hora`** (lucro líquido descontando replantio) e **`XP/hora`**.
 
 ### 2. Overlay Flutuante de Desbloqueios (`F8`)
 - Pressione **`F8`** dentro da fazenda para abrir ou fechar o painel flutuante.
@@ -133,14 +137,6 @@ Funciona com todas as placas delimitadoras de plantio (*Placa com Seta, Outdoor 
 2. Clique no botão **`[F5] Replicar (X)`** no rodapé do menu (ao lado de **Voltar | Copiar**) ou pressione **`F5`**.
 3. A configuração será enviada automaticamente para **todas as placas exatamente iguais** na fazenda (por exemplo, de *Placa Zen com Luz* para todas as outras *Placas Zen com Luz*, sem alterar nenhuma *Placa Assustadora com Luz* ou outro modelo).
 
-### 9. Áreas das Barracas do Ajudante no Mapa (`M`)
-- Ao abrir o **Mapa da Fazenda (`M`)**, a área de atuação de cada **Barraca do Ajudante** aparece automaticamente destacada com alinhamento exato aos tiles e suporte a todos os níveis de zoom:
-  - **Ciano:** ajudante ativo/trabalhando.
-  - **Laranja-avermelhado:** ajudante parado / sem energia (salário esgotado).
-  - **Dourado suave:** interseções onde duas ou mais áreas de ajudantes se sobrepõem.
-  - **Quadrado destacado com borda branca:** localização exata da própria barraca.
-- Pode ser ativado/desativado a qualquer momento em **`ESC → Mods → Áreas dos Ajudantes no Mapa`**.
-
 ---
 
 ## ⚙️ Configuração (`com.unlockhelper.ft2.cfg`)
@@ -157,6 +153,7 @@ OnlyUnlockedSources = true
 EnableShopBadges = true
 EnableShopSortPriority = true
 EnableShopUnlocksTab = true
+EnableShopColorsTab = true
 EnableShopUnlockDetails = true
 EnableShopProfitPerHour = true
 EnableShopQuestAlerts = true

@@ -287,10 +287,11 @@ public static class BlueprintHudBridge
             EnsureActionPrompts(wa);
             if (_actCopy == null) return;
 
-            bool copyEnabled = Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value;
-            bool presetsEnabled = Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value;
-            bool recycleEnabled = Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value;
-            bool terraformEnabled = Plugin.EnableAreaTerraform == null || Plugin.EnableAreaTerraform.Value;
+            bool allowBulk = !MultiplayerSyncQueue.IsGuestOnline;
+            bool copyEnabled = allowBulk && (Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value);
+            bool presetsEnabled = allowBulk && (Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value);
+            bool recycleEnabled = allowBulk && (Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value);
+            bool terraformEnabled = allowBulk && (Plugin.EnableAreaTerraform == null || Plugin.EnableAreaTerraform.Value);
 
             var player = wa.Player;
             bool onFarm = player != null && player.IsInFarm && !player.IsBusy;

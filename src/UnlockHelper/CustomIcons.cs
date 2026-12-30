@@ -9,9 +9,11 @@ namespace UnlockHelper;
 public static class CustomIcons
 {
     private static Sprite _unlocksTabSprite;
+    private static Sprite _colorsTabSprite;
     private static Sprite _questZeroAlertSprite;
 
     public static Sprite UnlocksTabSprite => _unlocksTabSprite ??= LoadEmbeddedSprite("tab_unlocks.png");
+    public static Sprite ColorsTabSprite => _colorsTabSprite ??= LoadEmbeddedSprite("tab_colors.png");
     public static Sprite QuestZeroAlertSprite => _questZeroAlertSprite ??= LoadEmbeddedSprite("quest_zero_alert.png");
 
     private static Sprite LoadEmbeddedSprite(string fileName)

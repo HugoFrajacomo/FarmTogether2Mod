@@ -355,6 +355,12 @@ public class BlueprintBehaviour : MonoBehaviour
     [HideFromIl2Cpp]
     private void OnPressF6(FarmData farm, LocalPlayer player)
     {
+        if (MultiplayerSyncQueue.IsGuestOnline)
+        {
+            ShowNativeBanner("Ferramentas em área só funcionam offline ou como Host da fazenda", 2.8f);
+            return;
+        }
+
         if (_mode == BuilderMode.SelectingCornerB)
         {
             var cornerB = player.CurrentTileId;
@@ -390,6 +396,12 @@ public class BlueprintBehaviour : MonoBehaviour
     [HideFromIl2Cpp]
     private void OnPressF7(FarmData farm, LocalPlayer player)
     {
+        if (MultiplayerSyncQueue.IsGuestOnline)
+        {
+            ShowNativeBanner("Ferramentas em área só funcionam offline ou como Host da fazenda", 2.8f);
+            return;
+        }
+
         if (_mode == BuilderMode.PastePreview && _blueprint != null)
         {
             ExecutePasteNow(farm, player);
@@ -412,20 +424,32 @@ public class BlueprintBehaviour : MonoBehaviour
     {
         if (_blueprint == null || farm == null || player == null) return;
 
-        _pasteReadyTime = Time.unscaledTime + 0.25f;
-        var (placed, skipped) = _blueprint.ExecutePaste(farm, player, player.CurrentTileId, _rotation, DefaultPasteOptions);
-        ForcePreviewRefresh();
+        if (!MultiplayerSyncQueue.CanUseBulkTools(out string blockedMsg))
+        {
+            ShowNativeBanner(blockedMsg, 2.8f);
+            return;
+        }
 
-        if (placed > 0)
+        _pasteReadyTime = Time.unscaledTime + 0.30f;
+        _blueprint.ExecutePasteAsync(farm, player, player.CurrentTileId, _rotation, DefaultPasteOptions, (placed, skipped, cancelled) =>
         {
-            ShowNativeBanner(skipped > 0
-                ? $"✓ Colado: {placed} itens ({skipped} ignorados)"
-                : $"✓ Colado com sucesso: {placed} itens!", 2.5f);
-        }
-        else
-        {
-            ShowNativeBanner($"Nenhum item colado ({skipped} bloqueados)", 2.5f);
-        }
+            ForcePreviewRefresh();
+
+            if (cancelled)
+            {
+                ShowNativeBanner($"Colagem cancelada ({placed} itens aplicados)", 2.5f);
+            }
+            else if (placed > 0)
+            {
+                ShowNativeBanner(skipped > 0
+                    ? $"✓ Colado: {placed} itens ({skipped} ignorados)"
+                    : $"✓ Colado com sucesso: {placed} itens!", 2.5f);
+            }
+            else
+            {
+                ShowNativeBanner($"Nenhum item colado ({skipped} bloqueados)", 2.5f);
+            }
+        });
     }
 
     internal static void CancelFromPauseKey()

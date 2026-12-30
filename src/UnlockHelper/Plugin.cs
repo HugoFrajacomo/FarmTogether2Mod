@@ -12,15 +12,16 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.unlockhelper.ft2";
     public const string PluginName = "Farm Together 2 Unlock Helper";
-    public const string PluginVersion = "1.5.0";
+    public const string PluginVersion = "1.6.0";
 
     internal static Plugin Instance;
     internal static ManualLogSource Logger;
 
-    // 14 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
+    // 15 independent feature toggles managed by the native Mod Menu (Pause -> Mods)
     internal static ConfigEntry<bool> EnableShopBadges;
     internal static ConfigEntry<bool> EnableShopSortPriority;
     internal static ConfigEntry<bool> EnableShopUnlocksTab;
+    internal static ConfigEntry<bool> EnableShopColorsTab;
     internal static ConfigEntry<bool> EnableShopUnlockDetails;
     internal static ConfigEntry<bool> EnableShopProfitPerHour;
     internal static ConfigEntry<bool> EnableShopQuestAlerts;
@@ -68,6 +69,12 @@ public class Plugin : BasePlugin
             "EnableShopUnlocksTab",
             true,
             "Adicionar a aba 'Desbloqueios' na loja da fazenda.");
+
+        EnableShopColorsTab = Config.Bind(
+            "Loja",
+            "EnableShopColorsTab",
+            true,
+            "Adicionar a aba 'Cores' na loja com filtro visual por cor e pré-seleção automática das variantes.");
 
         EnableShopUnlockDetails = Config.Bind(
             "Loja",
@@ -147,6 +154,7 @@ public class Plugin : BasePlugin
             true,
             "Mostrar inicialmente apenas itens que você já desbloqueou para plantar.");
 
+        AddComponent<MultiplayerSyncQueue>();
         AddComponent<OverlayBehaviour>();
         AddComponent<BlueprintBehaviour>();
         AddComponent<BlueprintLibraryUI>();
@@ -154,6 +162,7 @@ public class Plugin : BasePlugin
         AddComponent<AreaRecycleBehaviour>();
         AddComponent<AreaTerraformBehaviour>();
         AddComponent<SignSyncBehaviour>();
+        AddComponent<ShopColorFilterUI>();
         AddComponent<ModMenuBehaviour>();
 
         try

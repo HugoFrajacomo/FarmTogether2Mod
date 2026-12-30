@@ -168,13 +168,15 @@ public class AreaRecycleBehaviour : MonoBehaviour
             _pendingPlayer = null;
             _pendingEval = null;
 
-            int count = ExecuteRecycle(pFarm, pPlayer, pEval);
             CancelMode();
-            BlueprintBehaviour.ShowExternalBanner(
-                count > 0
-                    ? $"✓ Reciclados: {count} itens!"
-                    : "Nenhum item pôde ser reciclado",
-                3.0f);
+
+            if (!MultiplayerSyncQueue.CanUseBulkTools(out string blockedMsg))
+            {
+                BlueprintBehaviour.ShowExternalBanner(blockedMsg, 2.8f);
+                return;
+            }
+
+            StartRecycleJob(pFarm, pPlayer, pEval);
             return;
         }
 
@@ -213,16 +215,23 @@ public class AreaRecycleBehaviour : MonoBehaviour
         {
             if (_mode == RecycleMode.Idle)
             {
-                BlueprintBehaviour.CancelFromExternal();
-                AreaTerraformBehaviour.CancelFromExternal();
-                _cornerA = player.CurrentTileId;
-                _cornerB = _cornerA;
-                _lastTileId = _cornerA;
-                _hasLastTile = true;
-                _mode = RecycleMode.SelectingCornerB;
-                _lastEval = EvaluateRecycle(farm, _cornerA, _cornerA);
-                _renderer.RenderRecycleSelection(farm, _cornerA, _cornerA, _lastEval.RecyclableTileHashes);
-                BlueprintHudBridge.RequestHudRefresh();
+                if (!MultiplayerSyncQueue.CanUseBulkTools(out string blockedMsg))
+                {
+                    BlueprintBehaviour.ShowExternalBanner(blockedMsg, 2.8f);
+                }
+                else
+                {
+                    BlueprintBehaviour.CancelFromExternal();
+                    AreaTerraformBehaviour.CancelFromExternal();
+                    _cornerA = player.CurrentTileId;
+                    _cornerB = _cornerA;
+                    _lastTileId = _cornerA;
+                    _hasLastTile = true;
+                    _mode = RecycleMode.SelectingCornerB;
+                    _lastEval = EvaluateRecycle(farm, _cornerA, _cornerA);
+                    _renderer.RenderRecycleSelection(farm, _cornerA, _cornerA, _lastEval.RecyclableTileHashes);
+                    BlueprintHudBridge.RequestHudRefresh();
+                }
             }
             else if (_mode == RecycleMode.SelectingCornerB)
             {
@@ -431,189 +440,369 @@ public class AreaRecycleBehaviour : MonoBehaviour
         return eval;
     }
 
-    [HideFromIl2Cpp]
-    private static int ExecuteRecycle(FarmData farm, LocalPlayer player, RecycleEvaluation eval)
+    private enum RecycleBatchKind
     {
-        if (farm == null || player == null || eval == null) return 0;
+        Fence,
+        TileMod,
+        Building,
+        Content,
+        EmptyPlow
+    }
 
-        int recycled = 0;
+    private sealed class RecycleWorkBatch
+    {
+        public RecycleBatchKind Kind;
+        public FarmItemDefinition Definition;
+        public int Rotation;
+        public WorkFlags Flags;
+        public List<FarmTileId> TileIds;
+        public List<(FarmTileId tileId, Border border, FenceDefinition def)> FenceEntries;
+    }
 
-        // 1. Fences (recycle directly via FarmFence.Recycle + FarmData.RemoveFence, never via FarmData.Work which targets tile contents)
-        int fencesRecycled = 0;
-        for (int i = 0; i < eval.Fences.Count; i++)
+    [HideFromIl2Cpp]
+    private static void StartRecycleJob(FarmData farm, LocalPlayer player, RecycleEvaluation eval)
+    {
+        if (farm == null || player == null || eval == null) return;
+
+        var batches = new List<RecycleWorkBatch>(64);
+
+        // 1. Fences: use official FarmData.GetFenceSafeTile + FarmData.Work(Recycle) + SendPerformWork
+        if (eval.Fences.Count > 0)
         {
-            var (tileId, border, def) = eval.Fences[i];
-            try
+            var fenceGroups = new Dictionary<(int hash, int border), (FenceDefinition def, int border, List<(FarmTileId tileId, Border origBorder, FarmTileId safeId, FenceDefinition def)> items)>();
+            for (int i = 0; i < eval.Fences.Count; i++)
             {
+                var (tileId, border, def) = eval.Fences[i];
                 var fence = farm.GetFence(tileId, border);
-                if (fence == null) continue;
+                if (fence == null || fence.Definition == null) continue;
 
-                var fTileId = fence.TileId;
-                var fOrient = fence.Orientation;
-                var fChunk = fence.Chunk;
-
-                fence.Recycle(player);
-
-                if (farm.GetFence(fTileId, fOrient) != null)
+                var safeTile = farm.GetFenceSafeTile(fence, out Border safeBorder);
+                if (safeTile == null)
                 {
-                    farm.RemoveFence(fence, true);
+                    safeTile = AreaBlueprint.SafeGetTile(farm, tileId);
+                    safeBorder = border;
                 }
-                if (farm.GetFence(fTileId, fOrient) != null && fChunk != null)
+                if (safeTile == null) continue;
+
+                int rot = (int)safeBorder;
+                var fk = (fence.Definition.Hash, rot);
+                if (!fenceGroups.TryGetValue(fk, out var g))
                 {
-                    fChunk.RemoveFence(fence);
+                    g = (fence.Definition, rot, new List<(FarmTileId, Border, FarmTileId, FenceDefinition)>());
+                    fenceGroups[fk] = g;
+                }
+                g.items.Add((tileId, border, safeTile.TileId, fence.Definition));
+            }
+
+            foreach (var g in fenceGroups.Values)
+            {
+                for (int idx = 0; idx < g.items.Count; idx += MultiplayerSyncQueue.MaxWorkTilesPerRpc)
+                {
+                    int len = Math.Min(MultiplayerSyncQueue.MaxWorkTilesPerRpc, g.items.Count - idx);
+                    var tileIds = new List<FarmTileId>(len);
+                    var entries = new List<(FarmTileId, Border, FenceDefinition)>(len);
+                    for (int k = 0; k < len; k++)
+                    {
+                        var it = g.items[idx + k];
+                        tileIds.Add(it.safeId);
+                        entries.Add((it.tileId, it.origBorder, it.def));
+                    }
+                    batches.Add(new RecycleWorkBatch
+                    {
+                        Kind = RecycleBatchKind.Fence,
+                        Definition = g.def,
+                        Rotation = g.border,
+                        Flags = WorkFlags.None,
+                        TileIds = tileIds,
+                        FenceEntries = entries
+                    });
+                }
+            }
+        }
+
+        // 2. Tile Mods (Sprinklers) grouped by Definition
+        if (eval.TileModTiles.Count > 0)
+        {
+            var modGroups = new Dictionary<int, (FarmItemDefinition def, List<FarmTileId> tiles)>();
+            for (int i = 0; i < eval.TileModTiles.Count; i++)
+            {
+                var tile = AreaBlueprint.SafeGetTile(farm, eval.TileModTiles[i]);
+                var modDef = tile?.TileMod?.Definition;
+                if (modDef == null) continue;
+
+                if (!modGroups.TryGetValue(modDef.Hash, out var g))
+                {
+                    g = (modDef, new List<FarmTileId>());
+                    modGroups[modDef.Hash] = g;
+                }
+                g.tiles.Add(eval.TileModTiles[i]);
+            }
+
+            foreach (var g in modGroups.Values)
+            {
+                AppendRecycleBatches(batches, RecycleBatchKind.TileMod, g.def, 0, WorkFlags.TileModPriority, g.tiles, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
+            }
+        }
+
+        // 3. Buildings & Decorations grouped by Definition
+        if (eval.Buildings.Count > 0)
+        {
+            var bldgGroups = new Dictionary<int, (FarmItemDefinition def, List<FarmTileId> tiles)>();
+            for (int i = 0; i < eval.Buildings.Count; i++)
+            {
+                var (_, sampleTileId) = eval.Buildings[i];
+                var tile = AreaBlueprint.SafeGetTile(farm, sampleTileId);
+                var def = tile?.Contents?.ShopItemDefinition?.TryCast<FarmItemDefinition>();
+                if (def == null) continue;
+
+                if (!bldgGroups.TryGetValue(def.Hash, out var g))
+                {
+                    g = (def, new List<FarmTileId>());
+                    bldgGroups[def.Hash] = g;
+                }
+                g.tiles.Add(sampleTileId);
+            }
+
+            foreach (var g in bldgGroups.Values)
+            {
+                AppendRecycleBatches(batches, RecycleBatchKind.Building, g.def, 0, WorkFlags.None, g.tiles, 8);
+            }
+        }
+
+        // 4. Single-tile items grouped by Definition
+        if (eval.ContentTiles.Count > 0)
+        {
+            var contentGroups = new Dictionary<int, (FarmItemDefinition def, List<FarmTileId> tiles)>();
+            for (int i = 0; i < eval.ContentTiles.Count; i++)
+            {
+                var tileId = eval.ContentTiles[i];
+                var tile = AreaBlueprint.SafeGetTile(farm, tileId);
+                var def = tile?.Contents?.ShopItemDefinition?.TryCast<FarmItemDefinition>();
+                if (def == null) continue;
+
+                if (!contentGroups.TryGetValue(def.Hash, out var g))
+                {
+                    g = (def, new List<FarmTileId>());
+                    contentGroups[def.Hash] = g;
+                }
+                g.tiles.Add(tileId);
+            }
+
+            foreach (var g in contentGroups.Values)
+            {
+                AppendRecycleBatches(batches, RecycleBatchKind.Content, g.def, 0, WorkFlags.None, g.tiles, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
+            }
+        }
+
+        // 5. Empty plowed soil
+        if (eval.EmptyPlowTiles.Count > 0)
+        {
+            AppendRecycleBatches(batches, RecycleBatchKind.EmptyPlow, null, 0, WorkFlags.None, eval.EmptyPlowTiles, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
+        }
+
+        int totalItems = eval.RecyclableItemCount + eval.EmptyPlowCount;
+        int cursor = 0;
+        var singleTileList = new Il2CppSystem.Collections.Generic.List<FarmTile>(1);
+
+        var job = new MultiplayerSyncQueue.SyncJob
+        {
+            Label = "Reciclando área",
+            TotalUnits = totalItems,
+            Step = () =>
+            {
+                if (cursor >= batches.Count) return (false, 0, 0, 0, false);
+
+                var batch = batches[cursor++];
+                bool isOnline = MultiplayerSyncQueue.IsOnline;
+                int okCount = MultiplayerSyncQueue.ExecuteAndSyncWorkBatch(
+                    farm, player, WorkType.Recycle, batch.Definition, batch.TileIds, batch.Rotation, batch.Flags, out bool sentRpc);
+
+                // Offline-only fallbacks: NEVER run non-RPC direct mutations when online (would cause RpcSanityCheck desync)
+                if (!isOnline && okCount < batch.TileIds.Count)
+                {
+                    okCount += RunOfflineRecycleFallback(farm, player, batch, singleTileList);
                 }
 
-                if (farm.GetFence(fTileId, fOrient) == null)
+                int unitsDelta = batch.TileIds.Count;
+                int appliedDelta = batch.Kind == RecycleBatchKind.EmptyPlow ? 0 : okCount;
+                int skippedDelta = batch.Kind == RecycleBatchKind.EmptyPlow ? 0 : Math.Max(0, unitsDelta - okCount);
+                bool hasMore = cursor < batches.Count;
+                return (hasMore, unitsDelta, appliedDelta, skippedDelta, sentRpc);
+            },
+            OnFinished = (applied, skipped, cancelled) =>
+            {
+                Plugin.Logger?.LogInfo($"AreaRecycle concluído: {applied} itens reciclados (ignorados={skipped}, cancelado={cancelled}, online={MultiplayerSyncQueue.IsOnline}).");
+                if (cancelled)
                 {
-                    recycled++;
-                    fencesRecycled++;
+                    BlueprintBehaviour.ShowExternalBanner($"Reciclagem cancelada ({applied} itens reciclados)", 2.8f);
                 }
                 else
                 {
-                    Plugin.Logger?.LogWarning($"AreaRecycle fence ainda presente em ({fTileId._TileX},{fTileId._TileY}) orient={fOrient}");
+                    BlueprintBehaviour.ShowExternalBanner(
+                        applied > 0
+                            ? $"✓ Reciclados: {applied} itens!"
+                            : "Nenhum item pôde ser reciclado",
+                        3.0f);
                 }
             }
-            catch (Exception ex)
+        };
+
+        MultiplayerSyncQueue.StartJob(job);
+    }
+
+    [HideFromIl2Cpp]
+    private static void AppendRecycleBatches(
+        List<RecycleWorkBatch> dest,
+        RecycleBatchKind kind,
+        FarmItemDefinition def,
+        int rotation,
+        WorkFlags flags,
+        List<FarmTileId> tiles,
+        int chunkSize)
+    {
+        for (int i = 0; i < tiles.Count; i += chunkSize)
+        {
+            int len = Math.Min(chunkSize, tiles.Count - i);
+            dest.Add(new RecycleWorkBatch
             {
-                Plugin.Logger?.LogWarning($"Recycle fence erro: {ex.Message}");
+                Kind = kind,
+                Definition = def,
+                Rotation = rotation,
+                Flags = flags,
+                TileIds = tiles.GetRange(i, len)
+            });
+        }
+    }
+
+    [HideFromIl2Cpp]
+    private static int RunOfflineRecycleFallback(
+        FarmData farm,
+        LocalPlayer player,
+        RecycleWorkBatch batch,
+        Il2CppSystem.Collections.Generic.List<FarmTile> singleTileList)
+    {
+        int extra = 0;
+
+        if (batch.Kind == RecycleBatchKind.Fence && batch.FenceEntries != null)
+        {
+            for (int i = 0; i < batch.FenceEntries.Count; i++)
+            {
+                var (tileId, border, _) = batch.FenceEntries[i];
+                try
+                {
+                    var fence = farm.GetFence(tileId, border);
+                    if (fence == null) continue;
+
+                    var fTileId = fence.TileId;
+                    var fOrient = fence.Orientation;
+                    var fChunk = fence.Chunk;
+
+                    fence.Recycle(player);
+                    if (farm.GetFence(fTileId, fOrient) != null) farm.RemoveFence(fence, true);
+                    if (farm.GetFence(fTileId, fOrient) != null && fChunk != null) fChunk.RemoveFence(fence);
+                    if (farm.GetFence(fTileId, fOrient) == null) extra++;
+                }
+                catch { }
             }
+            return extra;
         }
 
-        // 2. Tile Mods (Sprinklers)
-        for (int i = 0; i < eval.TileModTiles.Count; i++)
+        if (batch.Kind == RecycleBatchKind.TileMod)
         {
-            var tile = AreaBlueprint.SafeGetTile(farm, eval.TileModTiles[i]);
-            if (tile == null || tile.TileMod == null) continue;
-            try
+            for (int i = 0; i < batch.TileIds.Count; i++)
             {
-                var modDef = tile.TileMod.Definition;
-                bool ok = farm.Work(player, true, tile, WorkType.Recycle, WorkFlags.TileModPriority, out var failReason, modDef, 0);
-                if (tile.TileMod != null)
+                var tile = AreaBlueprint.SafeGetTile(farm, batch.TileIds[i]);
+                if (tile == null || tile.TileMod == null) continue;
+                try
                 {
+                    var modDef = tile.TileMod.Definition;
                     tile.TileMod.Recycle(player);
-                }
-                if (tile.TileMod != null)
-                {
-                    var refund = farm.GetRecycleMoney(modDef);
-                    tile.ClearTileMod();
-                    farm.EarnMoney(refund, player);
-                }
-                if (tile.TileMod == null) recycled++;
-                else Plugin.Logger?.LogWarning($"AreaRecycle tileMod falhou em ({tile.TileId._TileX},{tile.TileId._TileY}): {failReason}");
-            }
-            catch (Exception ex)
-            {
-                Plugin.Logger?.LogWarning($"Recycle tileMod erro: {ex.Message}");
-            }
-        }
-
-        // 3. Buildings & Decorations
-        for (int i = 0; i < eval.Buildings.Count; i++)
-        {
-            var (_, sampleTileId) = eval.Buildings[i];
-            var tile = AreaBlueprint.SafeGetTile(farm, sampleTileId);
-            if (tile == null || tile.Contents == null) continue;
-            try
-            {
-                var contents = tile.Contents;
-                var def = contents.ShopItemDefinition;
-                var bContents = contents.TryCast<BaseBuildingTileContents>();
-                var baseB = bContents?.BaseBuilding;
-                FailedAction failReason = default;
-
-                farm.Work(player, true, tile, WorkType.Recycle, WorkFlags.None, out failReason, def, 0);
-
-                if (tile.Contents != null)
-                {
-                    contents.Work(player, true, WorkType.Recycle, WorkFlags.None, out failReason, 0, def);
-                }
-
-                if (tile.Contents != null && baseB != null)
-                {
-                    var bldg = baseB.TryCast<Building>();
-                    if (bldg != null)
+                    if (tile.TileMod != null)
                     {
-                        bldg.Work(player, true, WorkType.Recycle, out failReason, 0);
-                    }
-                    else
-                    {
-                        var deco = baseB.TryCast<Decoration>();
-                        deco?.Work(player, true, WorkType.Recycle, out failReason);
-                    }
-                }
-
-                if (tile.Contents != null && baseB != null && contents.CanBeRecycled)
-                {
-                    var refund = farm.GetRecycleMoney(baseB.Definition);
-                    if (farm.RemoveBuilding(baseB))
-                    {
+                        var refund = farm.GetRecycleMoney(modDef);
+                        tile.ClearTileMod();
                         farm.EarnMoney(refund, player);
                     }
+                    if (tile.TileMod == null) extra++;
                 }
-
-                if (tile.Contents == null) recycled++;
-                else Plugin.Logger?.LogWarning($"AreaRecycle building falhou em ({sampleTileId._TileX},{sampleTileId._TileY}): {failReason}");
+                catch { }
             }
-            catch (Exception ex)
-            {
-                Plugin.Logger?.LogWarning($"Recycle building erro: {ex.Message}");
-            }
+            return extra;
         }
 
-        // 4. Single-tile items (crops, herbs, trees, flowers, animals, ponds, roads)
-        var singleTileList = new Il2CppSystem.Collections.Generic.List<FarmTile>(1);
-        for (int i = 0; i < eval.ContentTiles.Count; i++)
+        if (batch.Kind == RecycleBatchKind.Building)
         {
-            var tileId = eval.ContentTiles[i];
-            var tile = AreaBlueprint.SafeGetTile(farm, tileId);
-            if (tile == null || tile.Contents == null) continue;
-            try
+            for (int i = 0; i < batch.TileIds.Count; i++)
             {
-                var contents = tile.Contents;
-                var def = contents.ShopItemDefinition;
-                FailedAction failReason = default;
-
-                farm.Work(player, true, tile, WorkType.Recycle, WorkFlags.None, out failReason, def, 0);
-
-                if (tile.Contents != null)
+                var tile = AreaBlueprint.SafeGetTile(farm, batch.TileIds[i]);
+                if (tile == null || tile.Contents == null) continue;
+                try
                 {
+                    var contents = tile.Contents;
+                    var def = contents.ShopItemDefinition;
+                    var bContents = contents.TryCast<BaseBuildingTileContents>();
+                    var baseB = bContents?.BaseBuilding;
+                    FailedAction failReason = default;
+
                     contents.Work(player, true, WorkType.Recycle, WorkFlags.None, out failReason, 0, def);
+                    if (tile.Contents != null && baseB != null)
+                    {
+                        var bldg = baseB.TryCast<Building>();
+                        if (bldg != null) bldg.Work(player, true, WorkType.Recycle, out failReason, 0);
+                        else baseB.TryCast<Decoration>()?.Work(player, true, WorkType.Recycle, out failReason);
+                    }
+                    if (tile.Contents != null && baseB != null && contents.CanBeRecycled)
+                    {
+                        var refund = farm.GetRecycleMoney(baseB.Definition);
+                        if (farm.RemoveBuilding(baseB)) farm.EarnMoney(refund, player);
+                    }
+                    if (tile.Contents == null) extra++;
                 }
-
-                if (tile.Contents != null)
-                {
-                    singleTileList.Clear();
-                    singleTileList.Add(tile);
-                    player.PerformWork(WorkType.Recycle, def, singleTileList, 0, WorkFlags.None);
-                }
-
-                if (tile.Contents == null) recycled++;
-                else Plugin.Logger?.LogWarning($"AreaRecycle content falhou em ({tileId._TileX},{tileId._TileY}) [{contents.Category}]: {failReason}");
+                catch { }
             }
-            catch (Exception ex)
-            {
-                Plugin.Logger?.LogWarning($"Recycle content erro: {ex.Message}");
-            }
+            return extra;
         }
 
-        // 5. Empty plowed soil cleanup
-        for (int i = 0; i < eval.EmptyPlowTiles.Count; i++)
+        if (batch.Kind == RecycleBatchKind.Content)
         {
-            var tile = AreaBlueprint.SafeGetTile(farm, eval.EmptyPlowTiles[i]);
-            if (tile == null || tile.Contents != null || tile.TileMod != null || tile.TileState != FarmTileState.Plow) continue;
-            try
+            for (int i = 0; i < batch.TileIds.Count; i++)
             {
-                bool ok = farm.Work(player, true, tile, WorkType.Recycle, WorkFlags.None, out _, null, 0);
-                if (!ok && tile.TileState == FarmTileState.Plow && tile.CanRecycle())
+                var tile = AreaBlueprint.SafeGetTile(farm, batch.TileIds[i]);
+                if (tile == null || tile.Contents == null) continue;
+                try
                 {
-                    tile.Recycle(player);
+                    var contents = tile.Contents;
+                    var def = contents.ShopItemDefinition;
+                    FailedAction failReason = default;
+
+                    contents.Work(player, true, WorkType.Recycle, WorkFlags.None, out failReason, 0, def);
+                    if (tile.Contents != null)
+                    {
+                        singleTileList.Clear();
+                        singleTileList.Add(tile);
+                        player.PerformWork(WorkType.Recycle, def, singleTileList, 0, WorkFlags.None);
+                    }
+                    if (tile.Contents == null) extra++;
                 }
+                catch { }
             }
-            catch { }
+            return extra;
         }
 
-        Plugin.Logger?.LogInfo($"AreaRecycle concluído: {recycled} itens reciclados (cercas={fencesRecycled}/{eval.Fences.Count}, mods={eval.TileModTiles.Count}, constr={eval.Buildings.Count}, itens={eval.ContentTiles.Count}).");
-        return recycled;
+        if (batch.Kind == RecycleBatchKind.EmptyPlow)
+        {
+            for (int i = 0; i < batch.TileIds.Count; i++)
+            {
+                var tile = AreaBlueprint.SafeGetTile(farm, batch.TileIds[i]);
+                if (tile != null && tile.Contents == null && tile.TileMod == null &&
+                    tile.TileState == FarmTileState.Plow && tile.CanRecycle())
+                {
+                    try { tile.Recycle(player); } catch { }
+                }
+            }
+        }
+
+        return extra;
     }
 
     [HideFromIl2Cpp]

@@ -263,6 +263,7 @@ public class ModMenuBehaviour : MonoBehaviour
             ("Indicadores na Loja", Plugin.EnableShopBadges),
             ("Ordenação na Loja", Plugin.EnableShopSortPriority),
             ("Aba \"Desbloqueios\"", Plugin.EnableShopUnlocksTab),
+            ("Aba \"Cores\" na Loja", Plugin.EnableShopColorsTab),
             ("Detalhes de Desbloqueio", Plugin.EnableShopUnlockDetails),
             ("Lucro e XP por Hora", Plugin.EnableShopProfitPerHour),
             ("Alertas de Missão na Loja", Plugin.EnableShopQuestAlerts),

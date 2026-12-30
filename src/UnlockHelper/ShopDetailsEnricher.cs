@@ -48,13 +48,17 @@ public static class ShopDetailsEnricher
             // 1. Quest progress & "0 plantados" alert
             if (showQuestAlerts && QuestTracker.TryGetByHash(item.Hash, out var qInfo))
             {
-                string questVal = qInfo.IsZeroPlanted
-                    ? $"<color=#B71C1C><b>{qInfo.Progress}/{qInfo.Required} (0 plantados!)</b></color>"
-                    : $"<color=#1B5E20><b>{qInfo.Progress}/{qInfo.Required}</b></color>";
-                AppendNativeRow(extra, "Missão", questVal, usesAlignRight);
+                if (qInfo.IsZeroPlanted)
+                {
+                    AppendWrappedBlock(extra, "Missão", $"<color=#B71C1C><b>{qInfo.Progress}/{qInfo.Required} (0 plantados!)</b></color>");
+                }
+                else
+                {
+                    AppendNativeRow(extra, "Missão", $"<color=#1B5E20><b>{qInfo.Progress}/{qInfo.Required}</b></color>", usesAlignRight);
+                }
             }
 
-            // 2. Unlock target name + count currently planted on the farm
+            // 2. Unlock target name (always 2 lines with auto word-wrap) + count currently planted on the farm
             if (showUnlockDetails)
             {
                 if (UnlockTracker.TryGetByHash(item.Hash, out var unlockEntry) && unlockEntry.Targets.Count > 0)
@@ -65,7 +69,7 @@ public static class ShopDetailsEnricher
                     {
                         targetStr += $" +{unlockEntry.Targets.Count - 1}";
                     }
-                    AppendNativeRow(extra, "Desbloqueia", $"<b>{targetStr}</b>", usesAlignRight);
+                    AppendWrappedBlock(extra, "Desbloqueia", $"<b>{targetStr}</b>");
                 }
 
                 if (farmDef != null)
@@ -106,7 +110,15 @@ public static class ShopDetailsEnricher
 
             if (extra.Length > 0)
             {
+                contentLabel.enableWordWrapping = true;
                 contentLabel.text = existing.TrimEnd('\r', '\n') + extra.ToString();
+
+                var selfRt = contentLabel.rectTransform;
+                if (selfRt != null)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(selfRt);
+                }
+
                 var parentRt = contentLabel.transform != null && contentLabel.transform.parent != null
                     ? contentLabel.transform.parent.TryCast<RectTransform>()
                     : null;
@@ -120,6 +132,14 @@ public static class ShopDetailsEnricher
         {
             Plugin.Logger?.LogDebug($"ShopDetailsEnricher erro: {ex.Message}");
         }
+    }
+
+    private static void AppendWrappedBlock(StringBuilder sb, string headerLabel, string valueLine)
+    {
+        sb.Append('\n');
+        sb.Append(headerLabel);
+        sb.Append("\n  ");
+        sb.Append(valueLine);
     }
 
     private static void AppendNativeRow(StringBuilder sb, string leftLabel, string rightValue, bool usesAlignRight)

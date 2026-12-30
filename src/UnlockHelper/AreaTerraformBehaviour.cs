@@ -71,6 +71,7 @@ public class AreaTerraformBehaviour : MonoBehaviour
     internal static bool IsToolActiveForPlayer(LocalPlayer player)
     {
         if (Plugin.EnableAreaTerraform != null && !Plugin.EnableAreaTerraform.Value) return false;
+        if (MultiplayerSyncQueue.IsGuestOnline) return false;
         if (player == null || FarmData.CurrentFarm == null) return false;
         if (!player.IsInFarm || player.IsBusy) return false;
         return player.TerraformItem != null;
@@ -79,6 +80,7 @@ public class AreaTerraformBehaviour : MonoBehaviour
     internal static bool ShouldInterceptClick(LocalPlayer player, bool isAutoTractor)
     {
         if (isAutoTractor) return false;
+        if (MultiplayerSyncQueue.IsGuestOnline) return false;
         if (!IsToolActiveForPlayer(player)) return false;
         if (ModMenuBehaviour.IsOpen || BlueprintLibraryUI.IsOpen) return false;
         if (BlueprintBehaviour.IsActiveMode || AreaRecycleBehaviour.IsActive) return false;
@@ -213,6 +215,12 @@ public class AreaTerraformBehaviour : MonoBehaviour
 
         if (!_selecting)
         {
+            if (!MultiplayerSyncQueue.CanUseBulkTools(out string blockedMsg))
+            {
+                BlueprintBehaviour.ShowExternalBanner(blockedMsg, 2.5f);
+                return;
+            }
+
             BlueprintBehaviour.CancelFromExternal();
             AreaRecycleBehaviour.CancelFromExternal();
 
@@ -228,29 +236,21 @@ public class AreaTerraformBehaviour : MonoBehaviour
         }
         else
         {
+            var cornerA = _cornerA;
             var cornerB = player.CurrentTileId;
             var mode = player.TerraformMode;
             bool raise = player.TerraformRaise;
             var slope = player.TerraformSlope;
 
-            var (applied, blocked) = ExecuteTerraformArea(farm, player, _cornerA, cornerB, mode, raise, slope);
             CancelSelectionInternal();
 
-            if (applied > 0)
+            if (!MultiplayerSyncQueue.CanUseBulkTools(out string blockedMsg))
             {
-                string verb = mode == TerraformModes.Side
-                    ? "Bordas alteradas"
-                    : (raise ? "Elevados" : "Rebaixados");
+                BlueprintBehaviour.ShowExternalBanner(blockedMsg, 2.5f);
+                return;
+            }
 
-                string msg = blocked > 0
-                    ? $"✓ {verb}: {applied} tiles ({blocked} bloqueados)"
-                    : $"✓ {verb}: {applied} tiles!";
-                BlueprintBehaviour.ShowExternalBanner(msg, 2.4f);
-            }
-            else
-            {
-                BlueprintBehaviour.ShowExternalBanner("Nenhum tile pôde ser alterado nesta área", 2.4f);
-            }
+            StartTerraformAreaJob(farm, player, cornerA, cornerB, mode, raise, slope);
         }
     }
 
@@ -337,7 +337,7 @@ public class AreaTerraformBehaviour : MonoBehaviour
     }
 
     [HideFromIl2Cpp]
-    private static (int applied, int blocked) ExecuteTerraformArea(
+    private static void StartTerraformAreaJob(
         FarmData farm,
         LocalPlayer player,
         FarmTileId cornerA,
@@ -348,37 +348,53 @@ public class AreaTerraformBehaviour : MonoBehaviour
     {
         GetClampedBounds(cornerA, cornerB, out int minX, out int maxX, out int minY, out int maxY);
 
-        int applied = 0;
+        string verb = mode == TerraformModes.Side
+            ? "Bordas alteradas"
+            : (raise ? "Elevados" : "Rebaixados");
 
         if (mode == TerraformModes.Side)
         {
-            int total = 0;
+            var tiles = new List<FarmTileId>();
             for (int x = minX; x <= maxX; x++)
             {
                 for (int y = minY; y <= maxY; y++)
                 {
-                    total++;
                     var id = new FarmTileId((short)x, (short)y);
-                    if (AreaBlueprint.SafeGetTile(farm, id) == null) continue;
-
-                    try
+                    if (AreaBlueprint.SafeGetTile(farm, id) != null)
                     {
-                        if (farm.TryChangeSlopeType(player, id, slope, out _, out var extraTileId))
-                        {
-                            applied++;
-                            try { player.TerraformChangeSlopeTypePerformed(slope, id, extraTileId); } catch { }
-                        }
+                        tiles.Add(id);
                     }
-                    catch { }
                 }
             }
 
-            Plugin.Logger?.LogInfo($"AreaTerraform (Side/{slope}): {applied}/{total} tiles alterados.");
-            return (applied, Math.Max(0, total - applied));
+            int total = tiles.Count;
+            int cursor = 0;
+
+            var sideJob = new MultiplayerSyncQueue.SyncJob
+            {
+                Label = "Alterando bordas",
+                TotalUnits = total,
+                Step = () =>
+                {
+                    if (cursor >= tiles.Count) return (false, 0, 0, 0, false);
+
+                    var id = tiles[cursor++];
+                    bool ok = MultiplayerSyncQueue.ExecuteAndSyncChangeSlope(farm, player, id, slope, out bool sentRpc);
+                    bool hasMore = cursor < tiles.Count;
+                    return (hasMore, 1, ok ? 1 : 0, ok ? 0 : 1, sentRpc);
+                },
+                OnFinished = (applied, blocked, cancelled) =>
+                {
+                    Plugin.Logger?.LogInfo($"AreaTerraform (Side/{slope}): {applied}/{total} tiles alterados (online={MultiplayerSyncQueue.IsOnline}).");
+                    ShowTerraformResultBanner(verb, applied, blocked, cancelled);
+                }
+            };
+
+            MultiplayerSyncQueue.StartJob(sideJob);
+            return;
         }
 
-        // Height mode (Raise/Lower): collect tiles and run up to 4 height-ordered passes
-        // Raising -> lowest height first; Lowering -> highest height first so neighbor cliffs settle cleanly
+        // Height mode (Raise/Lower): up to 4 height-ordered passes (paced cleanly when online)
         bool lower = !raise;
         var pending = new List<(FarmTileId id, sbyte height)>();
 
@@ -388,65 +404,107 @@ public class AreaTerraformBehaviour : MonoBehaviour
             {
                 var id = new FarmTileId((short)x, (short)y);
                 var tile = AreaBlueprint.SafeGetTile(farm, id);
-                if (tile == null) continue;
-                pending.Add((id, tile.Height));
+                if (tile != null)
+                {
+                    pending.Add((id, tile.Height));
+                }
             }
         }
 
         int totalTiles = pending.Count;
+        int pass = 0;
+        int passCursor = 0;
+        int passApplied = 0;
+        bool passPrepared = false;
+        var nextPending = new List<(FarmTileId id, sbyte height)>(pending.Count);
 
-        for (int pass = 0; pass < 4 && pending.Count > 0; pass++)
+        var heightJob = new MultiplayerSyncQueue.SyncJob
         {
-            // Refresh current tile heights before sorting each pass
-            for (int i = 0; i < pending.Count; i++)
+            Label = raise ? "Elevando terreno" : "Rebaixando terreno",
+            TotalUnits = totalTiles,
+            Step = () =>
             {
-                var t = AreaBlueprint.SafeGetTile(farm, pending[i].id);
-                if (t != null) pending[i] = (pending[i].id, t.Height);
-            }
-
-            if (raise)
-            {
-                pending.Sort((a, b) => a.height.CompareTo(b.height));
-            }
-            else
-            {
-                pending.Sort((a, b) => b.height.CompareTo(a.height));
-            }
-
-            int passApplied = 0;
-            var nextPending = new List<(FarmTileId id, sbyte height)>(pending.Count);
-
-            for (int i = 0; i < pending.Count; i++)
-            {
-                var item = pending[i];
-                bool ok = false;
-                try
+                if (pending.Count == 0 || pass >= 4)
                 {
-                    if (farm.TryTerraformTile(player, item.id, slope, lower, out _, out var changedTiles))
-                    {
-                        ok = true;
-                        applied++;
-                        passApplied++;
-                        if (changedTiles != null && changedTiles.Count > 0)
-                        {
-                            try { player.TerraformPerformed(slope, raise, changedTiles); } catch { }
-                        }
-                    }
+                    return (false, 0, 0, 0, false);
                 }
-                catch { }
 
-                if (!ok)
+                if (!passPrepared)
+                {
+                    for (int i = 0; i < pending.Count; i++)
+                    {
+                        var t = AreaBlueprint.SafeGetTile(farm, pending[i].id);
+                        if (t != null) pending[i] = (pending[i].id, t.Height);
+                    }
+
+                    if (raise) pending.Sort((a, b) => a.height.CompareTo(b.height));
+                    else pending.Sort((a, b) => b.height.CompareTo(a.height));
+
+                    passCursor = 0;
+                    passApplied = 0;
+                    nextPending.Clear();
+                    passPrepared = true;
+                }
+
+                var item = pending[passCursor++];
+                bool ok = MultiplayerSyncQueue.ExecuteAndSyncTerraform(farm, player, item.id, slope, lower, out bool sentRpc);
+
+                if (ok)
+                {
+                    passApplied++;
+                }
+                else
                 {
                     nextPending.Add(item);
                 }
+
+                bool hasMore = true;
+                if (passCursor >= pending.Count)
+                {
+                    pass++;
+                    passPrepared = false;
+                    if (passApplied == 0 || nextPending.Count == 0 || pass >= 4)
+                    {
+                        hasMore = false;
+                    }
+                    else
+                    {
+                        pending.Clear();
+                        pending.AddRange(nextPending);
+                    }
+                }
+
+                return (hasMore, ok ? 1 : 0, ok ? 1 : 0, 0, sentRpc);
+            },
+            OnFinished = (applied, _, cancelled) =>
+            {
+                int blocked = Math.Max(0, totalTiles - applied);
+                Plugin.Logger?.LogInfo($"AreaTerraform (Height/{(raise ? "Raise" : "Lower")}/{slope}): {applied}/{totalTiles} tiles alterados (online={MultiplayerSyncQueue.IsOnline}).");
+                ShowTerraformResultBanner(verb, applied, blocked, cancelled);
             }
+        };
 
-            pending = nextPending;
-            if (passApplied == 0) break;
+        MultiplayerSyncQueue.StartJob(heightJob);
+    }
+
+    [HideFromIl2Cpp]
+    private static void ShowTerraformResultBanner(string verb, int applied, int blocked, bool cancelled)
+    {
+        if (cancelled)
+        {
+            BlueprintBehaviour.ShowExternalBanner($"Terreno em área cancelado ({applied} tiles aplicados)", 2.4f);
         }
-
-        Plugin.Logger?.LogInfo($"AreaTerraform (Height/{(raise ? "Raise" : "Lower")}/{slope}): {applied}/{totalTiles} tiles alterados.");
-        return (applied, Math.Max(0, totalTiles - applied));
+        else if (applied > 0)
+        {
+            string msg = blocked > 0
+                ? $"✓ {verb}: {applied} tiles ({blocked} bloqueados)"
+                : $"✓ {verb}: {applied} tiles!";
+            BlueprintBehaviour.ShowExternalBanner(msg, 2.4f);
+        }
+        else
+        {
+            BlueprintBehaviour.ShowExternalBanner("Nenhum tile pôde ser alterado nesta área", 2.4f);
+        }
     }
 
     [HideFromIl2Cpp]

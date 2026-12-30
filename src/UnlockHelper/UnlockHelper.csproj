@@ -7,9 +7,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\..\BepInEx\plugins\UnlockHelper\</OutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <!-- Sobrescreva com: dotnet build -c Release -p:GameDir="F:\SteamLibrary\steamapps\common\Farm Together 2" -->
-    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Farm Together 2</GameDir>
+    <GameDir>f:\SteamLibrary\steamapps\common\Farm Together 2</GameDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -43,6 +43,10 @@
     </Reference>
     <Reference Include="Assembly-CSharp">
       <HintPath>$(GameDir)\BepInEx\interop\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Fusion.Runtime">
+      <HintPath>$(GameDir)\BepInEx\interop\Fusion.Runtime.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="MilkstoneUnityExtensions">
@@ -85,6 +89,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\tab_unlocks.png" />
+    <EmbeddedResource Include="Assets\tab_colors.png" />
     <EmbeddedResource Include="Assets\quest_zero_alert.png" />
   </ItemGroup>
 </Project>

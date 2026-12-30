@@ -793,16 +793,48 @@ public sealed class AreaBlueprint
         return eval;
     }
 
-    public (int placed, int skipped) ExecutePaste(FarmData farm, Player player, FarmTileId originTile, int rotSteps, PasteOptions options)
+    private sealed class PasteWorkBatch
     {
-        if (farm == null || player == null) return (0, 0);
+        public WorkType WorkType;
+        public FarmItemDefinition Definition;
+        public int Rotation;
+        public WorkFlags Flags;
+        public bool CountsTowardPlaced;
+        public List<FarmTileId> TileIds;
+    }
 
-        int placed = 0;
-        int skipped = 0;
+    private sealed class FencePasteEntry
+    {
+        public FarmTileId DestId;
+        public Border RotBorder;
+        public FarmTileId SafeTileId;
+        public Border SafeBorder;
+        public bool Flip;
+        public int EncodedBorder;
+        public FenceDefinition Definition;
+    }
 
-        // Pass 1: Floors
+    public void ExecutePasteAsync(
+        FarmData farm,
+        LocalPlayer player,
+        FarmTileId originTile,
+        int rotSteps,
+        PasteOptions options,
+        Action<int, int, bool> onFinished)
+    {
+        if (farm == null || player == null)
+        {
+            onFinished?.Invoke(0, 0, false);
+            return;
+        }
+
+        var batches = new List<PasteWorkBatch>(64);
+        int preSkipped = 0;
+
+        // Pass 1: Floors (grouped by FarmFloorDefinition)
         if (options.IncludeFloors)
         {
+            var floorGroups = new Dictionary<int, (FarmItemDefinition def, List<FarmTileId> tiles)>();
             for (int i = 0; i < Tiles.Count; i++)
             {
                 var entry = Tiles[i];
@@ -813,19 +845,30 @@ public sealed class AreaBlueprint
                 var destTile = SafeGetTile(farm, destId);
                 if (destTile == null || destTile.FloorType == entry.FloorType) continue;
 
-                try
+                FarmItemDefinition floorDef = null;
+                try { floorDef = ItemManager.GetFarmFloor(entry.FloorType); } catch { }
+                if (floorDef == null) continue;
+
+                int key = floorDef.Hash;
+                if (!floorGroups.TryGetValue(key, out var g))
                 {
-                    var floorDef = ItemManager.GetFarmFloor(entry.FloorType);
-                    if (floorDef != null)
-                    {
-                        farm.Work(player, true, destTile, WorkType.Place, WorkFlags.None, out _, floorDef, 0);
-                    }
+                    g = (floorDef, new List<FarmTileId>());
+                    floorGroups[key] = g;
                 }
-                catch { }
+                g.tiles.Add(destId);
+            }
+
+            foreach (var g in floorGroups.Values)
+            {
+                AppendChunkedBatches(batches, WorkType.Place, g.def, 0, WorkFlags.None, false, g.tiles, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
             }
         }
 
-        // Pass 2: Single-tile contents & Empty Plow
+        // Pass 2A: Plow tiles (both crop/herb targets and explicit empty plowed tiles)
+        var plowForCrops = new List<FarmTileId>();
+        var plowEmptyOnly = new List<FarmTileId>();
+        var contentGroups = new Dictionary<int, (FarmItemDefinition def, List<FarmTileId> tiles)>();
+
         for (int i = 0; i < Tiles.Count; i++)
         {
             var entry = Tiles[i];
@@ -837,50 +880,46 @@ public sealed class AreaBlueprint
             {
                 if (destTile == null)
                 {
-                    skipped++;
+                    preSkipped++;
                     continue;
                 }
 
-                try
+                if ((entry.ContentCategory == FarmTileContentsType.Crop ||
+                     entry.ContentCategory == FarmTileContentsType.Herb) &&
+                    destTile.TileState != FarmTileState.Plow &&
+                    destTile.CanPlow())
                 {
-                    if ((entry.ContentCategory == FarmTileContentsType.Crop ||
-                         entry.ContentCategory == FarmTileContentsType.Herb) &&
-                        destTile.TileState != FarmTileState.Plow &&
-                        destTile.CanPlow())
-                    {
-                        farm.Work(player, true, destTile, WorkType.Plow, WorkFlags.None, out _, null, 0);
-                    }
+                    plowForCrops.Add(destId);
+                }
 
-                    if (farm.Work(player, true, destTile, WorkType.Place, WorkFlags.None, out _, entry.ContentDef, 0))
-                        placed++;
-                    else
-                        skipped++;
-                }
-                catch
+                int key = entry.ContentDef.Hash;
+                if (!contentGroups.TryGetValue(key, out var g))
                 {
-                    skipped++;
+                    g = (entry.ContentDef, new List<FarmTileId>());
+                    contentGroups[key] = g;
                 }
+                g.tiles.Add(destId);
             }
             else if (options.IncludeEmptyPlow && entry.IsEmptyPlowed)
             {
                 if (destTile != null && destTile.TileState != FarmTileState.Plow && destTile.CanPlow())
                 {
-                    try
-                    {
-                        if (farm.Work(player, true, destTile, WorkType.Plow, WorkFlags.None, out _, null, 0))
-                            placed++;
-                        else
-                            skipped++;
-                    }
-                    catch
-                    {
-                        skipped++;
-                    }
+                    plowEmptyOnly.Add(destId);
                 }
             }
         }
 
-        // Pass 3: Buildings & Decorations (exact resolved anchor + rotation)
+        AppendChunkedBatches(batches, WorkType.Plow, null, 0, WorkFlags.None, false, plowForCrops, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
+        AppendChunkedBatches(batches, WorkType.Plow, null, 0, WorkFlags.None, true, plowEmptyOnly, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
+
+        // Pass 2B: Single-tile contents (grouped by ContentDef)
+        foreach (var g in contentGroups.Values)
+        {
+            AppendChunkedBatches(batches, WorkType.Place, g.def, 0, WorkFlags.None, true, g.tiles, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
+        }
+
+        // Pass 3: Buildings & Decorations (grouped by Definition + rotation)
+        var buildingGroups = new Dictionary<(int hash, int rot), (FarmItemDefinition def, int rot, List<FarmTileId> tiles)>();
         for (int i = 0; i < Buildings.Count; i++)
         {
             var b = Buildings[i];
@@ -889,26 +928,28 @@ public sealed class AreaBlueprint
 
             if (bOriginTile == null)
             {
-                skipped++;
+                preSkipped++;
                 continue;
             }
 
-            try
+            var bKey = (b.Definition.Hash, bRot);
+            if (!buildingGroups.TryGetValue(bKey, out var g))
             {
-                if (farm.Work(player, true, bOriginTile, WorkType.Place, WorkFlags.None, out _, b.Definition, bRot))
-                    placed++;
-                else
-                    skipped++;
+                g = (b.Definition, bRot, new List<FarmTileId>());
+                buildingGroups[bKey] = g;
             }
-            catch
-            {
-                skipped++;
-            }
+            g.tiles.Add(bOriginId);
+        }
+
+        foreach (var g in buildingGroups.Values)
+        {
+            AppendChunkedBatches(batches, WorkType.Place, g.def, g.rot, WorkFlags.None, true, g.tiles, 8);
         }
 
         // Pass 4: TileMods (Sprinklers, etc.)
         if (options.IncludeTileMods)
         {
+            var modGroups = new Dictionary<int, (FarmItemDefinition def, List<FarmTileId> tiles)>();
             for (int i = 0; i < Tiles.Count; i++)
             {
                 var entry = Tiles[i];
@@ -920,25 +961,27 @@ public sealed class AreaBlueprint
 
                 if (destTile == null)
                 {
-                    skipped++;
+                    preSkipped++;
                     continue;
                 }
 
-                try
+                int key = entry.TileModDef.Hash;
+                if (!modGroups.TryGetValue(key, out var g))
                 {
-                    if (farm.Work(player, true, destTile, WorkType.Place, WorkFlags.None, out _, entry.TileModDef, 0))
-                        placed++;
-                    else
-                        skipped++;
+                    g = (entry.TileModDef, new List<FarmTileId>());
+                    modGroups[key] = g;
                 }
-                catch
-                {
-                    skipped++;
-                }
+                g.tiles.Add(destId);
+            }
+
+            foreach (var g in modGroups.Values)
+            {
+                AppendChunkedBatches(batches, WorkType.Place, g.def, 0, WorkFlags.None, true, g.tiles, MultiplayerSyncQueue.MaxWorkTilesPerRpc);
             }
         }
 
         // Pass 5: Fences (deduplicated)
+        var fenceEntries = new List<FencePasteEntry>();
         if (options.IncludeFences)
         {
             var placedFenceKeys = new HashSet<long>();
@@ -955,10 +998,6 @@ public sealed class AreaBlueprint
                     long key = ((long)canonPos.EncodeToInt << 4) | (long)orient;
                     if (!placedFenceKeys.Add(key)) continue;
 
-                    bool ok = false;
-                    FailedAction failReason = default;
-
-                    // Preferred path: use FarmData.Work with encoded Border+Flip so visuals, money, and network sync all run natively
                     var safeTile = farm.GetFenceSafeTile(destId, rotBorder, out Border safeBorder);
                     if (safeTile == null)
                     {
@@ -966,44 +1005,206 @@ public sealed class AreaBlueprint
                         safeBorder = rotBorder;
                     }
 
-                    if (safeTile != null)
+                    if (safeTile == null)
                     {
-                        bool effectiveFlip = (safeBorder == rotBorder) ? f.Flip : !f.Flip;
-                        int encodedBorder = BorderHelper.EncodeBorderFlip(safeBorder, effectiveFlip);
-                        ok = farm.Work(player, true, safeTile, WorkType.Place, WorkFlags.None, out failReason, f.Definition, encodedBorder);
+                        preSkipped++;
+                        continue;
                     }
 
-                    // Fallback: direct CanPlaceFence + TryBuy + PlaceFence
-                    if (!ok &&
-                        destId.IsFenceValid &&
-                        farm.CanPlaceFence(destId, rotBorder, WorkFlags.None, f.Definition, player, out failReason) &&
-                        farm.CanBuy(player, f.Definition, new Il2CppSystem.Nullable<FarmTileId>(destId), out var price, out failReason, 1, FarmData.BuyCheckFlags.None))
-                    {
-                        if (farm.TryBuy(price, player) &&
-                            farm.PlaceFence(f.Definition, destId, rotBorder, f.Flip, out failReason))
-                        {
-                            ok = true;
-                        }
-                    }
+                    bool effectiveFlip = (safeBorder == rotBorder) ? f.Flip : !f.Flip;
+                    int encodedBorder = BorderHelper.EncodeBorderFlip(safeBorder, effectiveFlip);
 
-                    if (ok)
+                    fenceEntries.Add(new FencePasteEntry
                     {
-                        placed++;
-                    }
-                    else
-                    {
-                        skipped++;
-                        Plugin.Logger?.LogWarning($"Cerca ignorada em ({destId._TileX},{destId._TileY}) border={rotBorder} (safe={safeBorder}): {failReason}");
-                    }
+                        DestId = destId,
+                        RotBorder = rotBorder,
+                        SafeTileId = safeTile.TileId,
+                        SafeBorder = safeBorder,
+                        Flip = f.Flip,
+                        EncodedBorder = encodedBorder,
+                        Definition = f.Definition
+                    });
                 }
                 catch
                 {
-                    skipped++;
+                    preSkipped++;
                 }
             }
         }
 
-        return (placed, skipped);
+        // Group fences by (Definition.Hash, EncodedBorder) into batches for fast RPC sync
+        var fenceBatches = new List<(FenceDefinition def, int encodedBorder, List<FencePasteEntry> entries)>();
+        if (fenceEntries.Count > 0)
+        {
+            var fenceGroups = new Dictionary<(int hash, int enc), (FenceDefinition def, int enc, List<FencePasteEntry> list)>();
+            for (int i = 0; i < fenceEntries.Count; i++)
+            {
+                var fe = fenceEntries[i];
+                var fk = (fe.Definition.Hash, fe.EncodedBorder);
+                if (!fenceGroups.TryGetValue(fk, out var g))
+                {
+                    g = (fe.Definition, fe.EncodedBorder, new List<FencePasteEntry>());
+                    fenceGroups[fk] = g;
+                }
+                g.list.Add(fe);
+            }
+
+            foreach (var g in fenceGroups.Values)
+            {
+                for (int idx = 0; idx < g.list.Count; idx += MultiplayerSyncQueue.MaxWorkTilesPerRpc)
+                {
+                    int len = Math.Min(MultiplayerSyncQueue.MaxWorkTilesPerRpc, g.list.Count - idx);
+                    fenceBatches.Add((g.def, g.enc, g.list.GetRange(idx, len)));
+                }
+            }
+        }
+
+        int totalItems = preSkipped;
+        for (int i = 0; i < batches.Count; i++)
+        {
+            if (batches[i].CountsTowardPlaced) totalItems += batches[i].TileIds.Count;
+        }
+        totalItems += fenceEntries.Count;
+
+        int batchCursor = 0;
+        int fenceCursor = 0;
+
+        var job = new MultiplayerSyncQueue.SyncJob
+        {
+            Label = "Colando área",
+            TotalUnits = totalItems,
+            SkippedCount = preSkipped,
+            Step = () =>
+            {
+                if (batchCursor < batches.Count)
+                {
+                    var b = batches[batchCursor++];
+                    int okCount = MultiplayerSyncQueue.ExecuteAndSyncWorkBatch(
+                        farm, player, b.WorkType, b.Definition, b.TileIds, b.Rotation, b.Flags, out bool sentRpc);
+
+                    int appliedDelta = b.CountsTowardPlaced ? okCount : 0;
+                    int skippedDelta = b.CountsTowardPlaced ? (b.TileIds.Count - okCount) : 0;
+                    int unitsDelta = b.CountsTowardPlaced ? b.TileIds.Count : 0;
+
+                    bool hasMore = batchCursor < batches.Count || fenceCursor < fenceBatches.Count;
+                    return (hasMore, unitsDelta, appliedDelta, skippedDelta, sentRpc);
+                }
+
+                if (fenceCursor < fenceBatches.Count)
+                {
+                    var fb = fenceBatches[fenceCursor++];
+                    var succeededTiles = new Il2CppSystem.Collections.Generic.List<FarmTile>(fb.entries.Count);
+                    int okCount = 0;
+                    int failCount = 0;
+                    bool isOnline = MultiplayerSyncQueue.IsOnline;
+
+                    for (int i = 0; i < fb.entries.Count; i++)
+                    {
+                        var fe = fb.entries[i];
+                        var safeTile = SafeGetTile(farm, fe.SafeTileId);
+                        bool ok = false;
+                        FailedAction failReason = default;
+
+                        if (safeTile != null)
+                        {
+                            try
+                            {
+                                ok = farm.Work(player, true, safeTile, WorkType.Place, WorkFlags.None, out failReason, fe.Definition, fe.EncodedBorder);
+                            }
+                            catch { ok = false; }
+
+                            if (ok)
+                            {
+                                succeededTiles.Add(safeTile);
+                            }
+                        }
+
+                        // Offline-only fallback: never run TryBuy+PlaceFence online because it has no RPC equivalent
+                        if (!ok && !isOnline)
+                        {
+                            try
+                            {
+                                if (fe.DestId.IsFenceValid &&
+                                    farm.CanPlaceFence(fe.DestId, fe.RotBorder, WorkFlags.None, fe.Definition, player, out failReason) &&
+                                    farm.CanBuy(player, fe.Definition, new Il2CppSystem.Nullable<FarmTileId>(fe.DestId), out var price, out failReason, 1, FarmData.BuyCheckFlags.None) &&
+                                    farm.TryBuy(price, player) &&
+                                    farm.PlaceFence(fe.Definition, fe.DestId, fe.RotBorder, fe.Flip, out failReason))
+                                {
+                                    ok = true;
+                                }
+                            }
+                            catch { ok = false; }
+                        }
+
+                        if (ok)
+                        {
+                            okCount++;
+                        }
+                        else
+                        {
+                            failCount++;
+                            Plugin.Logger?.LogWarning($"Cerca ignorada em ({fe.DestId._TileX},{fe.DestId._TileY}) border={fe.RotBorder} (safe={fe.SafeBorder}): {failReason}");
+                        }
+                    }
+
+                    bool sentRpc = false;
+                    if (succeededTiles.Count > 0 && isOnline)
+                    {
+                        try
+                        {
+                            StageScript.NetworkLogic?.SendPerformWork(
+                                player,
+                                WorkType.Place,
+                                fb.def,
+                                succeededTiles,
+                                fb.encodedBorder,
+                                WorkFlags.None,
+                                UnityEngine.Time.realtimeSinceStartupAsDouble);
+                            sentRpc = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            Plugin.Logger?.LogWarning($"SendPerformWork(fence) erro: {ex.Message}");
+                        }
+                    }
+
+                    bool hasMore = fenceCursor < fenceBatches.Count;
+                    return (hasMore, fb.entries.Count, okCount, failCount, sentRpc);
+                }
+
+                return (false, 0, 0, 0, false);
+            },
+            OnFinished = onFinished
+        };
+
+        MultiplayerSyncQueue.StartJob(job);
+    }
+
+    private static void AppendChunkedBatches(
+        List<PasteWorkBatch> dest,
+        WorkType workType,
+        FarmItemDefinition def,
+        int rotation,
+        WorkFlags flags,
+        bool countsTowardPlaced,
+        List<FarmTileId> tiles,
+        int chunkSize)
+    {
+        if (tiles == null || tiles.Count == 0) return;
+
+        for (int i = 0; i < tiles.Count; i += chunkSize)
+        {
+            int len = Math.Min(chunkSize, tiles.Count - i);
+            dest.Add(new PasteWorkBatch
+            {
+                WorkType = workType,
+                Definition = def,
+                Rotation = rotation,
+                Flags = flags,
+                CountsTowardPlaced = countsTowardPlaced,
+                TileIds = tiles.GetRange(i, len)
+            });
+        }
     }
 
     private static bool CanPlaceSingleItem(FarmData farm, Player player, FarmTileId destId, FarmTile destTile, FarmItemDefinition def, FarmTileContentsType category)

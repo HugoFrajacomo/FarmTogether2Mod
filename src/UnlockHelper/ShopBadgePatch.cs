@@ -4,6 +4,7 @@ using HarmonyLib;
 using Logic;
 using Logic.Definition;
 using Logic.Farm;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,8 +13,11 @@ namespace UnlockHelper;
 [HarmonyPatch]
 public static class ShopBadgePatch
 {
-    // Tracks the custom "Desbloqueios" tab index per active ShopFarmScreen instance
+    // Tracks the custom "Desbloqueios" and "Cores" tab indices + true active tab per ShopFarmScreen instance
     private static readonly Dictionary<IntPtr, int> _unlockTabIndices = new();
+    private static readonly Dictionary<IntPtr, int> _colorsTabIndices = new();
+    private static readonly Dictionary<IntPtr, int> _activeTabByShop = new();
+    private static ShopSortHelper.SortBy _colorsTabSortMethod = ShopSortHelper.SortBy.Category;
 
     private static readonly string[] PreferredTabSprites =
     {
@@ -34,9 +38,36 @@ public static class ShopBadgePatch
         return _unlockTabIndices.TryGetValue(screen.Pointer, out int unlockIdx) && categoryIndex == unlockIdx;
     }
 
+    internal static bool IsColorsTab(ShopFarmScreen screen, int categoryIndex)
+    {
+        if (Plugin.EnableShopColorsTab != null && !Plugin.EnableShopColorsTab.Value) return false;
+        if (screen == null) return false;
+        if (screen.ShopMode != ShopFarmScreen.ShopModes.Standard) return false;
+        return _colorsTabIndices.TryGetValue(screen.Pointer, out int colorsIdx) && categoryIndex == colorsIdx;
+    }
+
+    internal static bool TryGetColorsTabIndex(ShopFarmScreen screen, out int colorsIdx)
+    {
+        colorsIdx = -1;
+        if (Plugin.EnableShopColorsTab != null && !Plugin.EnableShopColorsTab.Value) return false;
+        if (screen == null || screen.ShopMode != ShopFarmScreen.ShopModes.Standard) return false;
+        return _colorsTabIndices.TryGetValue(screen.Pointer, out colorsIdx);
+    }
+
+    internal static bool IsShopOnColorsTab(ShopFarmScreen screen)
+    {
+        if (!TryGetColorsTabIndex(screen, out int colorsIdx)) return false;
+        if (_activeTabByShop.TryGetValue(screen.Pointer, out int activeTab))
+        {
+            return activeTab == colorsIdx;
+        }
+        return screen.currentCategory == colorsIdx;
+    }
+
+    private const string LevelBadgeName = "UnlockHelper_LevelBadge";
     private const string QuestAlertBadgeName = "UnlockHelper_QuestZeroBadge";
 
-    // 1. Add black [Nv.X/Y] badge + Quest progress & "0 planted" visual alert badge on shop item cards
+    // 1. Add bold red [Nv.X/Y] badge in top-right + Quest progress & bottom-right "0 planted" visual alert badge on shop item cards
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.SetupItemButton))]
     [HarmonyPostfix]
     public static void SetupItemButton_Postfix(ItemListButton button)
@@ -52,35 +83,104 @@ public static class ShopBadgePatch
             bool showQuestAlerts = Plugin.EnableShopQuestAlerts == null || Plugin.EnableShopQuestAlerts.Value;
 
             bool hasQuestZeroAlert = false;
-            string extraTags = string.Empty;
+            string levelBadgeText = null;
+            string bottomExtraTags = string.Empty;
 
             if (showBadges && UnlockTracker.TryGetByHash(hash, out var entry) && entry.Targets.Count > 0)
             {
-                extraTags += $" <color=#000000><b>[Nv.{entry.CurrentLevel}/{entry.NextRequiredLevel}]</b></color>";
+                levelBadgeText = $"<color=#C62828><b>[Nv.{entry.CurrentLevel}/{entry.NextRequiredLevel}]</b></color>";
             }
 
             if (showQuestAlerts && QuestTracker.TryGetByHash(hash, out var qInfo))
             {
                 hasQuestZeroAlert = qInfo.IsZeroPlanted;
                 string qColor = qInfo.IsZeroPlanted ? "#B71C1C" : "#1B5E20";
-                extraTags += $" <color={qColor}><b>[{qInfo.Progress}/{qInfo.Required}]</b></color>";
+                bottomExtraTags = $" <color={qColor}><b>[{qInfo.Progress}/{qInfo.Required}]</b></color>";
             }
 
-            if (label != null && extraTags.Length > 0)
+            if (label != null && bottomExtraTags.Length > 0)
             {
                 string current = label.text ?? string.Empty;
-                if (!current.Contains("[Nv.") && !current.Contains("/" + (QuestTracker.TryGetByHash(hash, out var qCheck) ? qCheck.Required.ToString() : "__NONE__") + "]"))
+                string marker = "/" + (QuestTracker.TryGetByHash(hash, out var qCheck) ? qCheck.Required.ToString() : "__NONE__") + "]";
+                if (!current.Contains(marker))
                 {
-                    label.text = current + extraTags;
+                    label.text = current + bottomExtraTags;
                 }
             }
 
+            UpdateLevelBadge(button, levelBadgeText);
             UpdateQuestAlertIcon(button, hasQuestZeroAlert);
         }
         catch (Exception ex)
         {
             Plugin.Logger?.LogDebug($"SetupItemButton_Postfix erro: {ex.Message}");
         }
+    }
+
+    private static void UpdateLevelBadge(ItemListButton button, string text)
+    {
+        if (button == null || button.transform == null) return;
+
+        var existing = button.transform.Find(LevelBadgeName);
+        if (string.IsNullOrEmpty(text))
+        {
+            if (existing != null && existing.gameObject.activeSelf)
+            {
+                existing.gameObject.SetActive(false);
+            }
+            return;
+        }
+
+        GameObject badgeObj;
+        TextMeshProUGUI tmp;
+        if (existing != null)
+        {
+            badgeObj = existing.gameObject;
+            tmp = badgeObj.GetComponent<TextMeshProUGUI>();
+        }
+        else
+        {
+            var srcLabel = button.Label;
+            if (srcLabel != null)
+            {
+                badgeObj = UnityEngine.Object.Instantiate(srcLabel.gameObject, button.transform);
+                badgeObj.name = LevelBadgeName;
+                tmp = badgeObj.GetComponent<TextMeshProUGUI>();
+            }
+            else
+            {
+                badgeObj = new GameObject(LevelBadgeName);
+                badgeObj.SetActive(false);
+                badgeObj.transform.SetParent(button.transform, false);
+                tmp = badgeObj.AddComponent<TextMeshProUGUI>();
+            }
+
+            var rt = badgeObj.GetComponent<RectTransform>() ?? badgeObj.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.30f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-5f, -4f);
+            rt.sizeDelta = new Vector2(0f, 22f);
+
+            if (tmp != null)
+            {
+                tmp.alignment = TextAlignmentOptions.TopRight;
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMin = 9.5f;
+                tmp.fontSizeMax = 14f;
+                tmp.enableWordWrapping = false;
+                tmp.overflowMode = TextOverflowModes.Overflow;
+                tmp.raycastTarget = false;
+            }
+        }
+
+        if (tmp != null)
+        {
+            tmp.text = text;
+        }
+
+        badgeObj.transform.SetAsLastSibling();
+        if (!badgeObj.activeSelf) badgeObj.SetActive(true);
     }
 
     private static void UpdateQuestAlertIcon(ItemListButton button, bool showAlert)
@@ -101,21 +201,18 @@ public static class ShopBadgePatch
         if (sprite == null) return;
 
         GameObject badgeObj;
+        RectTransform rt;
         if (existing != null)
         {
             badgeObj = existing.gameObject;
+            rt = badgeObj.GetComponent<RectTransform>();
         }
         else
         {
             badgeObj = new GameObject(QuestAlertBadgeName);
             badgeObj.transform.SetParent(button.transform, false);
 
-            var rt = badgeObj.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(1f, 1f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-4f, -4f);
-            rt.sizeDelta = new Vector2(26f, 26f);
+            rt = badgeObj.AddComponent<RectTransform>();
 
             var img = badgeObj.AddComponent<Image>();
             img.sprite = sprite;
@@ -123,156 +220,318 @@ public static class ShopBadgePatch
             img.raycastTarget = false;
         }
 
+        if (rt != null)
+        {
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-4f, 22f);
+            rt.sizeDelta = new Vector2(24f, 24f);
+        }
+
         badgeObj.transform.SetAsLastSibling();
         if (!badgeObj.activeSelf) badgeObj.SetActive(true);
     }
 
-    // 2. Add +1 category tab ("Desbloqueios") in Standard shop mode
+    // 2. Add custom category tabs ("Desbloqueios" and/or "Cores") in Standard shop mode
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.GetCategoryCount))]
     [HarmonyPostfix]
     public static void GetCategoryCount_Postfix(ShopFarmScreen __instance, ref int __result)
     {
         if (__instance == null) return;
-        if (Plugin.EnableShopUnlocksTab != null && !Plugin.EnableShopUnlocksTab.Value)
+        if (__instance.ShopMode != ShopFarmScreen.ShopModes.Standard)
         {
             _unlockTabIndices.Remove(__instance.Pointer);
+            _colorsTabIndices.Remove(__instance.Pointer);
             return;
         }
-        if (__instance.ShopMode != ShopFarmScreen.ShopModes.Standard) return;
 
-        int unlockIdx = __result;
-        _unlockTabIndices[__instance.Pointer] = unlockIdx;
-        __result = unlockIdx + 1;
+        if (Plugin.EnableShopUnlocksTab == null || Plugin.EnableShopUnlocksTab.Value)
+        {
+            _unlockTabIndices[__instance.Pointer] = __result;
+            __result++;
+        }
+        else
+        {
+            _unlockTabIndices.Remove(__instance.Pointer);
+        }
+
+        if (Plugin.EnableShopColorsTab == null || Plugin.EnableShopColorsTab.Value)
+        {
+            _colorsTabIndices[__instance.Pointer] = __result;
+            __result++;
+        }
+        else
+        {
+            _colorsTabIndices.Remove(__instance.Pointer);
+        }
     }
 
-    // 3. Name for the new tab
+    // 3. Name for custom tabs
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.GetCategoryName), new[] { typeof(int) })]
     [HarmonyPrefix]
     public static bool GetCategoryName_Prefix(ShopFarmScreen __instance, int categoryIndex, ref string __result)
     {
-        if (!IsUnlockTab(__instance, categoryIndex)) return true;
+        if (IsUnlockTab(__instance, categoryIndex))
+        {
+            __result = "Desbloqueios";
+            return false;
+        }
 
-        __result = "Desbloqueios";
-        return false;
+        if (IsColorsTab(__instance, categoryIndex))
+        {
+            __result = "Cores";
+            return false;
+        }
+
+        return true;
     }
 
-    // 4. Icon for the new tab (custom flat white silhouette matching FT2 tab icons)
+    // 4. Icon for custom tabs (custom flat white silhouettes matching FT2 tab icons)
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.GetCategoryIcon), new[] { typeof(int) })]
     [HarmonyPrefix]
     public static bool GetCategoryIcon_Prefix(ShopFarmScreen __instance, int categoryIndex, ref Sprite __result)
     {
-        if (!IsUnlockTab(__instance, categoryIndex)) return true;
-
-        try
+        if (IsUnlockTab(__instance, categoryIndex))
         {
-            var customIcon = CustomIcons.UnlocksTabSprite;
-            if (customIcon != null)
+            try
             {
-                __result = customIcon;
-                return false;
-            }
-
-            foreach (var spriteName in PreferredTabSprites)
-            {
-                var sp = SpriteLibrary.GetSprite(spriteName);
-                if (sp != null)
+                var customIcon = CustomIcons.UnlocksTabSprite;
+                if (customIcon != null)
                 {
-                    __result = sp;
+                    __result = customIcon;
                     return false;
                 }
-            }
 
-            // Fallback to first category icon (Crops)
-            __result = __instance.GetCategoryIcon(0);
-            return false;
+                foreach (var spriteName in PreferredTabSprites)
+                {
+                    var sp = SpriteLibrary.GetSprite(spriteName);
+                    if (sp != null)
+                    {
+                        __result = sp;
+                        return false;
+                    }
+                }
+
+                __result = __instance.GetCategoryIcon(0);
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
         }
-        catch
+
+        if (IsColorsTab(__instance, categoryIndex))
         {
-            return true;
+            try
+            {
+                var colorIcon = CustomIcons.ColorsTabSprite;
+                if (colorIcon != null)
+                {
+                    __result = colorIcon;
+                    return false;
+                }
+
+                // Fallback to Decorations category icon
+                __result = __instance.GetCategoryIcon(__instance.ToCategoryIndex(ShopFarmScreen.ShopCategories.Decoration));
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
         }
+
+        return true;
     }
 
-    // 5. Safe ShopCategories mapping for the custom tab
+    // 5. Safe ShopCategories mapping for custom tabs
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.ToShopCategory), new[] { typeof(int) })]
     [HarmonyPrefix]
     public static bool ToShopCategory_Prefix(ShopFarmScreen __instance, int categoryIndex, ref ShopFarmScreen.ShopCategories __result)
     {
-        if (!IsUnlockTab(__instance, categoryIndex)) return true;
+        if (IsUnlockTab(__instance, categoryIndex))
+        {
+            __result = ShopFarmScreen.ShopCategories.Crop;
+            return false;
+        }
 
-        __result = ShopFarmScreen.ShopCategories.Crop;
-        return false;
+        if (IsColorsTab(__instance, categoryIndex))
+        {
+            __result = ShopFarmScreen.ShopCategories.Decoration;
+            return false;
+        }
+
+        return true;
     }
 
-    // 6. Items inside the new "Desbloqueios" tab (all unlocked farm items that unlock other items)
+    // 6. Items inside custom tabs ("Desbloqueios" and "Cores")
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.GetItemEnum), new[] { typeof(int) })]
     [HarmonyPrefix]
     public static bool GetItemEnum_Prefix(ShopFarmScreen __instance, int categoryIndex, ref Il2CppSystem.Collections.Generic.IEnumerable<ItemDefinition> __result)
     {
-        if (!IsUnlockTab(__instance, categoryIndex)) return true;
-
-        try
+        if (IsUnlockTab(__instance, categoryIndex))
         {
-            UnlockTracker.Refresh();
-
-            var list = new Il2CppSystem.Collections.Generic.List<ItemDefinition>();
-            var entries = UnlockTracker.Entries;
-            for (int i = 0; i < entries.Count; i++)
+            try
             {
-                var entry = entries[i];
-                if (!entry.IsFarmItem || entry.FarmDefinition == null) continue;
-                if (!entry.IsSourceUnlocked) continue;
-                list.Add(entry.FarmDefinition);
-            }
+                UnlockTracker.Refresh();
 
-            __result = list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<ItemDefinition>>();
-            return false;
+                var list = new Il2CppSystem.Collections.Generic.List<ItemDefinition>();
+                var entries = UnlockTracker.Entries;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var entry = entries[i];
+                    if (!entry.IsFarmItem || entry.FarmDefinition == null) continue;
+                    if (!entry.IsSourceUnlocked) continue;
+                    list.Add(entry.FarmDefinition);
+                }
+
+                __result = list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<ItemDefinition>>();
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Logger?.LogError($"GetItemEnum_Prefix (Desbloqueios) erro: {ex}");
+                return true;
+            }
         }
-        catch (Exception ex)
+
+        if (IsColorsTab(__instance, categoryIndex))
         {
-            Plugin.Logger?.LogError($"GetItemEnum_Prefix erro: {ex}");
-            return true;
+            try
+            {
+                var list = ColorVariantCatalog.GetItemsForFilter(FarmData.CurrentFarm, ShopColorFilterUI.CurrentFilter);
+                __result = list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<ItemDefinition>>();
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Logger?.LogError($"GetItemEnum_Prefix (Cores) erro: {ex}");
+                return true;
+            }
         }
+
+        return true;
     }
 
-    // 7. Keep only Seasons sort method inside the new "Desbloqueios" tab
+    // 7. Sort methods for custom tabs
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.UpdateSortMethodList), new[] { typeof(int) })]
     [HarmonyPrefix]
     public static bool UpdateSortMethodList_Prefix(ShopFarmScreen __instance, int categoryIndex)
     {
-        if (!IsUnlockTab(__instance, categoryIndex)) return true;
-
-        try
+        if (IsUnlockTab(__instance, categoryIndex))
         {
-            var sortList = __instance.sortMethodList;
-            if (sortList != null)
+            try
             {
-                sortList.Clear();
-                sortList.Add(ShopSortHelper.SortBy.Seasons);
+                var sortList = __instance.sortMethodList;
+                if (sortList != null)
+                {
+                    sortList.Clear();
+                    sortList.Add(ShopSortHelper.SortBy.Seasons);
+                }
+                return false;
             }
-            return false;
+            catch
+            {
+                return true;
+            }
         }
-        catch
+
+        if (IsColorsTab(__instance, categoryIndex))
         {
-            return true;
+            try
+            {
+                var sortList = __instance.sortMethodList;
+                if (sortList != null)
+                {
+                    sortList.Clear();
+                    sortList.Add(ShopSortHelper.SortBy.Category);
+                    sortList.Add(ShopSortHelper.SortBy.Available);
+                    sortList.Add(ShopSortHelper.SortBy.UnlockLevelAsc);
+                }
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
         }
+
+        return true;
     }
 
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.GetSortMethod), new[] { typeof(int) })]
     [HarmonyPrefix]
     public static bool GetSortMethod_Prefix(ShopFarmScreen __instance, int categoryIndex, ref ShopSortHelper.SortBy __result)
     {
-        if (!IsUnlockTab(__instance, categoryIndex)) return true;
+        if (IsUnlockTab(__instance, categoryIndex))
+        {
+            __result = ShopSortHelper.SortBy.Seasons;
+            return false;
+        }
 
-        __result = ShopSortHelper.SortBy.Seasons;
-        return false;
+        if (IsColorsTab(__instance, categoryIndex))
+        {
+            __result = _colorsTabSortMethod;
+            return false;
+        }
+
+        return true;
     }
 
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.SetSortMethod), new[] { typeof(ShopSortHelper.SortBy), typeof(int) })]
     [HarmonyPrefix]
-    public static bool SetSortMethod_Prefix(ShopFarmScreen __instance, int categoryIndex)
+    public static bool SetSortMethod_Prefix(ShopFarmScreen __instance, ShopSortHelper.SortBy sortMethod, int categoryIndex)
     {
-        if (!IsUnlockTab(__instance, categoryIndex)) return true;
-        return false;
+        if (IsUnlockTab(__instance, categoryIndex)) return false;
+
+        if (IsColorsTab(__instance, categoryIndex))
+        {
+            _colorsTabSortMethod = sortMethod;
+            return false;
+        }
+
+        return true;
+    }
+
+    // 7b. Prevent favorite variant from overriding the chosen color filter inside the "Cores" tab
+    [HarmonyPatch(typeof(ShopBaseScreen), nameof(ShopBaseScreen.CheckFavoriteVariant))]
+    [HarmonyPrefix]
+    public static bool ShopBaseScreen_CheckFavoriteVariant_Prefix(ShopBaseScreen __instance, ItemDefinition item, ref ItemDefinition __result)
+    {
+        if (__instance == null || item == null) return true;
+        var farmScreen = __instance.TryCast<ShopFarmScreen>();
+        if (farmScreen != null &&
+            IsShopOnColorsTab(farmScreen) &&
+            ShopColorFilterUI.CurrentFilter != ShopColorFilter.All)
+        {
+            __result = item;
+            return false;
+        }
+        return true;
+    }
+
+    // 7c. Track the true tab index requested by the user (since FT2 may overwrite currentCategory via ToShopCategory)
+    [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.setCategory), new[] { typeof(int), typeof(bool) })]
+    [HarmonyPrefix]
+    public static void ShopFarmScreen_SetCategory_Prefix(ShopFarmScreen __instance, int cat)
+    {
+        if (__instance != null)
+        {
+            _activeTabByShop[__instance.Pointer] = cat;
+        }
+    }
+
+    [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.setCategory), new[] { typeof(int), typeof(bool) })]
+    [HarmonyPostfix]
+    public static void ShopFarmScreen_SetCategory_Postfix(ShopFarmScreen __instance, int cat)
+    {
+        if (__instance != null)
+        {
+            _activeTabByShop[__instance.Pointer] = cat;
+            ShopColorFilterUI.OnShopCategoryChanged(__instance);
+        }
     }
 
     // 8. Sort logic for BOTH:
@@ -302,6 +561,11 @@ public static class ShopBadgePatch
             if (IsUnlockTab(farmScreen, farmScreen.currentCategory))
             {
                 SortUnlockTabBySeasonOnly(managed);
+            }
+            else if (IsShopOnColorsTab(farmScreen))
+            {
+                // Keep clean game sorting (Category / Available / Level) inside the "Cores" tab
+                return;
             }
             else
             {
@@ -452,11 +716,16 @@ public static class ShopBadgePatch
         BlueprintHudBridge.OnActionsRefresh(__instance);
     }
 
-    // 13. Consume ESC when Preset Library, Area Terraform, Area Recycle, or Copy-Paste is active without opening Pause Menu
+    // 13. Consume ESC when Sync Queue, Preset Library, Area Terraform, Area Recycle, or Copy-Paste is active without opening Pause Menu
     [HarmonyPatch(typeof(LocalPlayer), nameof(LocalPlayer.Pause))]
     [HarmonyPrefix]
     public static bool LocalPlayer_Pause_Prefix()
     {
+        if (MultiplayerSyncQueue.ShouldBlockPause)
+        {
+            MultiplayerSyncQueue.CancelActiveJob(true);
+            return false;
+        }
         if (BlueprintLibraryUI.ShouldBlockPause)
         {
             BlueprintLibraryUI.Close();

@@ -252,6 +252,13 @@ public class SignSyncBehaviour : MonoBehaviour
         var player = panel.player;
         if (currentBuilding == null || currentBuilding.Definition == null || player == null) return;
 
+        if (!MultiplayerSyncQueue.CanUseBulkTools(out string blockedMsg))
+        {
+            _statusMessage = blockedMsg;
+            _statusExpireTime = Time.unscaledTime + 3.2f;
+            return;
+        }
+
         int targetHash = currentBuilding.Definition.Hash;
         string signName = GetSafeSignName(currentBuilding.Definition);
 
@@ -267,50 +274,103 @@ public class SignSyncBehaviour : MonoBehaviour
 
         bool lockHarvest = panel.lockToggle != null ? panel.lockToggle.Toggle : currentBuilding.LockHarvest;
         bool allowQuestItems = panel.questToggle != null ? panel.questToggle.Toggle : currentBuilding.RequireQuestItems;
+
+        var snapshotCrops = new System.Collections.Generic.List<PlantableItemDefinition>();
         var uiCrops = panel.buildingCrops;
+        if (uiCrops != null)
+        {
+            for (int c = 0; c < uiCrops.Length; c++)
+            {
+                if (uiCrops[c] != null) snapshotCrops.Add(uiCrops[c]);
+            }
+        }
 
         var list = farm.limitCropsBuildings;
         if (list == null) return;
 
-        int updated = 0;
+        var targets = new System.Collections.Generic.List<LimitCropsBuilding>();
         for (int i = 0; i < list.Count; i++)
         {
             var other = list[i];
-            if (other == null || other.Definition == null) continue;
-
-            // ONLY replicate to identical sign items (exact same Definition.Hash)
-            if (other.Definition.Hash != targetHash) continue;
-
-            try
+            if (other != null && other.Definition != null && other.Definition.Hash == targetHash)
             {
-                var cropsCopy = new Il2CppSystem.Collections.Generic.List<PlantableItemDefinition>();
-                if (uiCrops != null)
-                {
-                    for (int c = 0; c < uiCrops.Length; c++)
-                    {
-                        var cropDef = uiCrops[c];
-                        if (cropDef != null)
-                        {
-                            cropsCopy.Add(cropDef);
-                        }
-                    }
-                }
-
-                other.SetConfig(player, cropsCopy, range, lockHarvest, allowQuestItems);
-                updated++;
-            }
-            catch (Exception ex)
-            {
-                Plugin.Logger?.LogWarning($"Erro ao aplicar config na placa {other.Id}: {ex.Message}");
+                targets.Add(other);
             }
         }
 
-        _lastReplicatedCount = updated;
-        _buttonConfirmUntil = Time.unscaledTime + 2.5f;
-        _statusMessage = $"✓ Configuração replicada em {updated} \"{signName}\"!";
-        _statusExpireTime = Time.unscaledTime + 4.0f;
-        UpdateNativeButtonLabel(panel);
-        Plugin.Logger?.LogInfo($"Configuração de \"{signName}\" (hash {targetHash}) replicada em {updated} placa(s) idêntica(s).");
+        if (targets.Count == 0) return;
+
+        // If online with >4 identical signs, pace SetConfig RPCs through MultiplayerSyncQueue to avoid bursting Photon Fusion
+        int cursor = 0;
+        var capturedPanel = panel;
+        var job = new MultiplayerSyncQueue.SyncJob
+        {
+            Label = $"Replicando \"{signName}\"",
+            TotalUnits = targets.Count,
+            Step = () =>
+            {
+                if (cursor >= targets.Count) return (false, 0, 0, 0, false);
+
+                var other = targets[cursor++];
+                bool ok = false;
+                try
+                {
+                    var cropsCopy = new Il2CppSystem.Collections.Generic.List<PlantableItemDefinition>(snapshotCrops.Count);
+                    for (int c = 0; c < snapshotCrops.Count; c++)
+                    {
+                        cropsCopy.Add(snapshotCrops[c]);
+                    }
+
+                    // LocalPlayer overload automatically sends SendSetLimitCropsBuildingConfig when online
+                    other.SetConfig(player, cropsCopy, range, lockHarvest, allowQuestItems);
+                    ok = true;
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Logger?.LogWarning($"Erro ao aplicar config na placa {other.Id}: {ex.Message}");
+                }
+
+                bool hasMore = cursor < targets.Count;
+                return (hasMore, 1, ok ? 1 : 0, ok ? 0 : 1, ok && MultiplayerSyncQueue.IsOnline);
+            },
+            OnFinished = (updated, _, cancelled) =>
+            {
+                _lastReplicatedCount = updated;
+                _buttonConfirmUntil = Time.unscaledTime + 2.5f;
+                _statusMessage = cancelled
+                    ? $"Replicação cancelada ({updated} \"{signName}\" atualizadas)"
+                    : $"✓ Configuração replicada em {updated} \"{signName}\"!";
+                _statusExpireTime = Time.unscaledTime + 4.0f;
+                try { UpdateNativeButtonLabel(capturedPanel); } catch { }
+                Plugin.Logger?.LogInfo($"Configuração de \"{signName}\" (hash {targetHash}) replicada em {updated} placa(s) idêntica(s) (online={MultiplayerSyncQueue.IsOnline}).");
+            }
+        };
+
+        if (!MultiplayerSyncQueue.IsOnline || targets.Count <= 4)
+        {
+            // Small batch or offline: finish immediately
+            int updated = 0;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var other = targets[i];
+                try
+                {
+                    var cropsCopy = new Il2CppSystem.Collections.Generic.List<PlantableItemDefinition>(snapshotCrops.Count);
+                    for (int c = 0; c < snapshotCrops.Count; c++) cropsCopy.Add(snapshotCrops[c]);
+                    other.SetConfig(player, cropsCopy, range, lockHarvest, allowQuestItems);
+                    updated++;
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Logger?.LogWarning($"Erro ao aplicar config na placa {other.Id}: {ex.Message}");
+                }
+            }
+            job.OnFinished(updated, targets.Count - updated, false);
+        }
+        else
+        {
+            MultiplayerSyncQueue.StartJob(job);
+        }
     }
 
     [HideFromIl2Cpp]
