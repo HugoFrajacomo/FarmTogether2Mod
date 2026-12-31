@@ -1,0 +1,407 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APPDIR="$(dirname "$(readlink -f "$0")")"
+MOD_VERSION="1.7.1-steamdeck"
+APP_TITLE="Farm Together 2 — Mod Installer (Steam Deck)"
+PROTON_LAUNCH_OPT='WINEDLLOVERRIDES="winhttp=n,b" %command%'
+BEPINEX_URL="https://builds.bepinex.dev/projects/bepinex_be"
+
+# Detect UI backend: native KDE kdialog (SteamOS), zenity (GNOME/GTK), or CLI fallback
+UI="cli"
+if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    if command -v kdialog >/dev/null 2>&1; then
+        UI="kdialog"
+    elif command -v zenity >/dev/null 2>&1; then
+        UI="zenity"
+    fi
+fi
+
+# Detect qdbus binary (KDE Plasma 6 uses qdbus6 or qdbus-qt6; Plasma 5 uses qdbus)
+QDBUS=""
+for candidate in qdbus6 qdbus-qt6 qdbus qdbus-qt5; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        QDBUS="$candidate"
+        break
+    fi
+done
+
+copy_to_clipboard() {
+    local text="$1"
+    if [ -n "$QDBUS" ]; then
+        "$QDBUS" org.kde.klipper /klipper setClipboardContents "$text" >/dev/null 2>&1 && return 0 || true
+    fi
+    if command -v wl-copy >/dev/null 2>&1; then
+        printf '%s' "$text" | wl-copy >/dev/null 2>&1 && return 0 || true
+    fi
+    if command -v xclip >/dev/null 2>&1; then
+        printf '%s' "$text" | xclip -selection clipboard >/dev/null 2>&1 && return 0 || true
+    fi
+    if command -v xsel >/dev/null 2>&1; then
+        printf '%s' "$text" | xsel --clipboard --input >/dev/null 2>&1 && return 0 || true
+    fi
+    return 1
+}
+
+ui_info() {
+    local msg="$1"
+    case "$UI" in
+        kdialog) kdialog --title "$APP_TITLE" --msgbox "$msg" ;;
+        zenity)  zenity --info --title="$APP_TITLE" --width=520 --text="$msg" ;;
+        *)       printf '\n[INFO] %s\n' "$msg" ;;
+    esac
+}
+
+ui_error() {
+    local msg="$1"
+    case "$UI" in
+        kdialog) kdialog --title "$APP_TITLE" --error "$msg" ;;
+        zenity)  zenity --error --title="$APP_TITLE" --width=500 --text="$msg" ;;
+        *)       printf '\n[ERRO] %s\n' "$msg" >&2 ;;
+    esac
+}
+
+ui_yesno() {
+    local msg="$1"
+    case "$UI" in
+        kdialog) kdialog --title "$APP_TITLE" --yesno "$msg" ;;
+        zenity)  zenity --question --title="$APP_TITLE" --width=500 --text="$msg" ;;
+        *)
+            printf '\n%s [s/N]: ' "$msg"
+            read -r ans
+            [[ "$ans" =~ ^[sSyY]$ ]]
+            ;;
+    esac
+}
+
+ui_pick_dir() {
+    local start_dir="${1:-$HOME}"
+    case "$UI" in
+        kdialog) kdialog --title "Selecione a pasta do Farm Together 2 (onde está FarmTogether2.exe)" --getexistingdirectory "$start_dir" || true ;;
+        zenity)  zenity --file-selection --directory --title="Selecione a pasta do Farm Together 2" --filename="$start_dir/" || true ;;
+        *)
+            printf '\nCole o caminho da pasta onde está FarmTogether2.exe: ' >&2
+            read -r chosen
+            printf '%s' "$chosen"
+            ;;
+    esac
+}
+
+ui_main_menu() {
+    case "$UI" in
+        kdialog)
+            kdialog --title "$APP_TITLE" --menu \
+                "Farm Together 2 — Unlock Helper & Construction Suite ($MOD_VERSION)\n\nEscolha uma ação:" \
+                "install"   "Instalar / Atualizar Mod (BepInEx 6 + UnlockHelper)" \
+                "uninstall" "Desinstalar Mod" \
+                "proton"    "Copiar comando de inicialização do Proton" \
+                || true
+            ;;
+        zenity)
+            zenity --list --radiolist \
+                --title="$APP_TITLE" \
+                --width=560 --height=290 \
+                --text="Unlock Helper & Construction Suite ($MOD_VERSION)" \
+                --column="" --column="Ação" --column="Descrição" --hide-column=2 --print-column=2 \
+                TRUE  "install"   "Instalar / Atualizar Mod (BepInEx 6 + UnlockHelper)" \
+                FALSE "uninstall" "Desinstalar Mod" \
+                FALSE "proton"    "Copiar comando de inicialização do Proton" \
+                || true
+            ;;
+        *)
+            printf '\n=== %s (%s) ===\n' "$APP_TITLE" "$MOD_VERSION" >&2
+            printf '1) Instalar / Atualizar Mod\n2) Desinstalar Mod\n3) Copiar comando Proton\n0) Sair\nEscolha: ' >&2
+            read -r opt
+            case "$opt" in
+                1) printf 'install' ;;
+                2) printf 'uninstall' ;;
+                3) printf 'proton' ;;
+                *) printf '' ;;
+            esac
+            ;;
+    esac
+}
+
+# Progress dialog helpers (kdialog dbus progressbar with safe fallback)
+PB_REF=""
+progress_open() {
+    local msg="$1"
+    PB_REF=""
+    if [ "$UI" = "kdialog" ] && [ -n "$QDBUS" ]; then
+        PB_REF="$(kdialog --title "$APP_TITLE" --progressbar "$msg" 100 2>/dev/null || true)"
+    else
+        printf '[...] %s\n' "$msg" >&2
+    fi
+}
+
+progress_set() {
+    local pct="$1"
+    local msg="$2"
+    if [ -n "$PB_REF" ] && [ -n "$QDBUS" ]; then
+        # PB_REF is "<service> <path>"
+        # shellcheck disable=SC2086
+        "$QDBUS" $PB_REF Set "" value "$pct" >/dev/null 2>&1 || true
+        # shellcheck disable=SC2086
+        "$QDBUS" $PB_REF setLabelText "$msg" >/dev/null 2>&1 || true
+    else
+        printf '[%3d%%] %s\n' "$pct" "$msg" >&2
+    fi
+}
+
+progress_close() {
+    if [ -n "$PB_REF" ] && [ -n "$QDBUS" ]; then
+        # shellcheck disable=SC2086
+        "$QDBUS" $PB_REF close >/dev/null 2>&1 || true
+    fi
+    PB_REF=""
+}
+
+trap 'progress_close' EXIT
+
+find_game_dir() {
+    local candidates=()
+    local steam_roots=(
+        "$HOME/.local/share/Steam"
+        "$HOME/.steam/steam"
+        "$HOME/.steam/root"
+        "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"
+    )
+
+    for root in "${steam_roots[@]}"; do
+        candidates+=("$root/steamapps/common/Farm Together 2")
+        local vdf="$root/steamapps/libraryfolders.vdf"
+        if [ -f "$vdf" ]; then
+            while IFS= read -r lib_path; do
+                [ -n "$lib_path" ] && candidates+=("$lib_path/steamapps/common/Farm Together 2")
+            done < <(grep -oE '"path"[[:space:]]+"[^"]+"' "$vdf" | sed -E 's/^"path"[[:space:]]+"(.*)"$/\1/' | sed 's|\\\\|/|g')
+        fi
+    done
+
+    # Scan mounted Steam Deck microSD cards and external drives
+    for mount_base in /run/media /run/media/"$USER"; do
+        if [ -d "$mount_base" ]; then
+            for dev in "$mount_base"/*; do
+                [ -d "$dev" ] || continue
+                candidates+=("$dev/steamapps/common/Farm Together 2")
+                candidates+=("$dev/SteamLibrary/steamapps/common/Farm Together 2")
+            done
+        fi
+    done
+
+    for dir in "${candidates[@]}"; do
+        if [ -f "$dir/FarmTogether2.exe" ]; then
+            printf '%s' "$dir"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+resolve_game_dir() {
+    local detected=""
+    if detected="$(find_game_dir)"; then
+        if ui_yesno "Pasta do Farm Together 2 encontrada:\n\n$detected\n\nDeseja usar esta pasta?\n(Clique em Não para selecionar outra pasta manualmente)"; then
+            printf '%s' "$detected"
+            return 0
+        fi
+    else
+        ui_info "Não foi possível localizar o Farm Together 2 automaticamente.\n\nNa próxima janela, selecione a pasta onde está o arquivo FarmTogether2.exe (SSD ou cartão microSD)."
+    fi
+
+    local picked
+    picked="$(ui_pick_dir "$HOME")"
+    if [ -z "$picked" ]; then
+        return 1
+    fi
+
+    if [ ! -f "$picked/FarmTogether2.exe" ]; then
+        ui_error "O arquivo FarmTogether2.exe não foi encontrado em:\n$picked\n\nVerifique a pasta selecionada e tente novamente."
+        return 1
+    fi
+
+    printf '%s' "$picked"
+    return 0
+}
+
+extract_zip() {
+    local zip_file="$1"
+    local dest_dir="$2"
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -oq "$zip_file" -d "$dest_dir"
+    elif command -v bsdtar >/dev/null 2>&1; then
+        bsdtar -xf "$zip_file" -C "$dest_dir"
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 -m zipfile -e "$zip_file" "$dest_dir"
+    else
+        return 1
+    fi
+}
+
+do_install() {
+    if pgrep -fi "FarmTogether2.exe" >/dev/null 2>&1; then
+        if ! ui_yesno "O Farm Together 2 parece estar aberto.\n\nRecomenda-se fechar o jogo antes de instalar ou atualizar os mods.\nDeseja continuar mesmo assim?"; then
+            return 0
+        fi
+    fi
+
+    local game_dir
+    if ! game_dir="$(resolve_game_dir)"; then
+        return 0
+    fi
+
+    local src_dll="$APPDIR/payload/UnlockHelper.dll"
+    local src_cfg="$APPDIR/payload/com.unlockhelper.ft2.cfg"
+
+    if [ ! -f "$src_dll" ]; then
+        ui_error "Arquivo interno UnlockHelper.dll não encontrado dentro do AppImage."
+        return 1
+    fi
+
+    progress_open "Preparando instalação em:\n$game_dir"
+    progress_set 10 "Verificando BepInEx 6 (IL2CPP win-x64)..."
+
+    local installed_bepinex="no"
+    if [ ! -f "$game_dir/BepInEx/core/BepInEx.Unity.IL2CPP.dll" ]; then
+        if ! command -v curl >/dev/null 2>&1; then
+            progress_close
+            ui_error "O comando 'curl' não foi encontrado no sistema para baixar o BepInEx 6."
+            return 1
+        fi
+
+        progress_set 20 "Consultando versão mais recente do BepInEx 6 (IL2CPP)..."
+        local html
+        if ! html="$(curl -fsSL "$BEPINEX_URL")"; then
+            progress_close
+            ui_error "Falha ao acessar $BEPINEX_URL.\nVerifique a conexão com a internet no Steam Deck e tente novamente."
+            return 1
+        fi
+
+        local rel_path
+        rel_path="$(printf '%s' "$html" | grep -oE 'href="[^"]*BepInEx-Unity\.IL2CPP-win-x64[^"]*\.zip"' | head -n 1 | sed -E 's/^href="(.*)"$/\1/')"
+        if [ -z "$rel_path" ]; then
+            progress_close
+            ui_error "Não foi possível localizar o link de download do BepInEx-Unity.IL2CPP-win-x64.\nBaixe manualmente em: $BEPINEX_URL"
+            return 1
+        fi
+
+        local dl_url
+        if [[ "$rel_path" == http* ]]; then
+            dl_url="$rel_path"
+        else
+            dl_url="https://builds.bepinex.dev${rel_path}"
+        fi
+
+        local tmp_zip
+        tmp_zip="$(mktemp /tmp/BepInEx6_IL2CPP_FT2_XXXXXX.zip)"
+
+        progress_set 40 "Baixando BepInEx 6 IL2CPP (win-x64)..."
+        if ! curl -fSL -o "$tmp_zip" "$dl_url"; then
+            rm -f "$tmp_zip"
+            progress_close
+            ui_error "Falha ao baixar o BepInEx 6 de:\n$dl_url"
+            return 1
+        fi
+
+        progress_set 70 "Extraindo BepInEx 6 na pasta do jogo..."
+        if ! extract_zip "$tmp_zip" "$game_dir"; then
+            rm -f "$tmp_zip"
+            progress_close
+            ui_error "Não foi possível extrair o arquivo ZIP do BepInEx 6 (unzip/bsdtar/python3 indisponível ou ZIP corrompido)."
+            return 1
+        fi
+
+        rm -f "$tmp_zip"
+        installed_bepinex="yes"
+    else
+        progress_set 65 "BepInEx 6 já instalado — atualizando apenas o mod..."
+    fi
+
+    progress_set 85 "Instalando UnlockHelper.dll ($MOD_VERSION)..."
+    mkdir -p "$game_dir/BepInEx/plugins/UnlockHelper"
+    mkdir -p "$game_dir/BepInEx/config"
+    cp -f "$src_dll" "$game_dir/BepInEx/plugins/UnlockHelper/UnlockHelper.dll"
+
+    if [ -f "$src_cfg" ] && [ ! -f "$game_dir/BepInEx/config/com.unlockhelper.ft2.cfg" ]; then
+        cp -f "$src_cfg" "$game_dir/BepInEx/config/com.unlockhelper.ft2.cfg"
+    fi
+
+    progress_set 100 "Instalação concluída!"
+    progress_close
+
+    local clip_note=""
+    if copy_to_clipboard "$PROTON_LAUNCH_OPT"; then
+        clip_note="O comando abaixo JÁ FOI COPIADO para a sua área de transferência:"
+    else
+        clip_note="Copie o comando abaixo manualmente:"
+    fi
+
+    local bep_note
+    if [ "$installed_bepinex" = "yes" ]; then
+        bep_note="• BepInEx 6 (IL2CPP) baixado e instalado.\n• Na 1ª abertura do jogo, aguarde ~30s extras para gerar o cache."
+    else
+        bep_note="• BepInEx 6 já estava presente (suas configurações e presets foram preservados)."
+    fi
+
+    ui_info "Instalação concluída com sucesso! (v$MOD_VERSION)\n\nPasta:\n$game_dir\n\n$bep_note\n\nPASSO OBRIGATÓRIO NA STEAM (apenas na 1ª vez):\n$clip_note\n\n$PROTON_LAUNCH_OPT\n\nNa Steam → Farm Together 2 → Engrenagem (Propriedades) → Geral → Opções de Inicialização → cole o comando acima.\n\nAtalhos principais no controle do Steam Deck:\n• Start → Mods (gerenciar os 15 recursos)\n• LS + X (Copiar Área) / LS + Y (Colar Área)\n• LS + B (Reciclar Área) / LS + RB (Presets)\n• LS + LB (Overlay de Desbloqueios) / RB (Replicar Placas)"
+}
+
+do_uninstall() {
+    local game_dir
+    if ! game_dir="$(resolve_game_dir)"; then
+        return 0
+    fi
+
+    if [ ! -d "$game_dir/BepInEx/plugins/UnlockHelper" ] && [ ! -d "$game_dir/BepInEx" ]; then
+        ui_info "Nenhum arquivo do mod ou BepInEx foi encontrado em:\n$game_dir"
+        return 0
+    fi
+
+    local remove_all="no"
+    if [ -d "$game_dir/BepInEx" ]; then
+        if ui_yesno "Deseja remover APENAS o mod UnlockHelper (mantendo o BepInEx e outros mods)?\n\n• Sim = Remover só o UnlockHelper\n• Não = Remover UnlockHelper + BepInEx completamente"; then
+            remove_all="no"
+        else
+            if ui_yesno "Confirma a remoção COMPLETA do BepInEx e do UnlockHelper em:\n$game_dir?"; then
+                remove_all="yes"
+            else
+                return 0
+            fi
+        fi
+    fi
+
+    if [ "$remove_all" = "yes" ]; then
+        rm -rf \
+            "$game_dir/BepInEx" \
+            "$game_dir/dotnet" \
+            "$game_dir/winhttp.dll" \
+            "$game_dir/doorstop_config.ini" \
+            "$game_dir/.doorstop_version" \
+            "$game_dir/changelog.txt"
+        ui_info "UnlockHelper e BepInEx removidos completamente de:\n$game_dir\n\n(Você também pode limpar as Opções de Inicialização do jogo na Steam se desejar.)"
+    else
+        rm -rf "$game_dir/BepInEx/plugins/UnlockHelper"
+        ui_info "Mod UnlockHelper removido de:\n$game_dir\n\nSuas configurações e presets em BepInEx/config foram mantidos."
+    fi
+}
+
+do_copy_proton() {
+    if copy_to_clipboard "$PROTON_LAUNCH_OPT"; then
+        ui_info "Comando copiado para a área de transferência!\n\n$PROTON_LAUNCH_OPT\n\nCole em:\nSteam → Farm Together 2 → Propriedades → Geral → Opções de Inicialização."
+    else
+        ui_info "Copie este comando e cole nas Opções de Inicialização do Farm Together 2 na Steam:\n\n$PROTON_LAUNCH_OPT"
+    fi
+}
+
+main() {
+    local action
+    action="$(ui_main_menu)"
+    case "$action" in
+        install)   do_install ;;
+        uninstall) do_uninstall ;;
+        proton)    do_copy_proton ;;
+        *)         exit 0 ;;
+    esac
+}
+
+main "$@"

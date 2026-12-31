@@ -12,7 +12,11 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.unlockhelper.ft2";
     public const string PluginName = "Farm Together 2 Unlock Helper";
+#if STEAMDECK
+    public const string PluginVersion = "1.7.1-steamdeck";
+#else
     public const string PluginVersion = "1.7.1";
+#endif
 
     internal static Plugin Instance;
     internal static ManualLogSource Logger;

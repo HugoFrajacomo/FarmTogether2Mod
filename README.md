@@ -92,9 +92,20 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ## 🚀 Instalação Rápida
 
+### Windows (PC)
 1. Baixe este repositório (**Code → Download ZIP**) e extraia em qualquer pasta.
 2. Dê duplo clique em **`instalar.bat`** (ele detecta a pasta do *Farm Together 2* na Steam, instala o **BepInEx 6 IL2CPP** oficial se ainda não estiver instalado e copia o mod pronto).
 3. Abra o **Farm Together 2** pela Steam.
+
+### 🎮 Steam Deck (AppImage 1-Clique)
+1. No **Modo Desktop** do Steam Deck, baixe **`FarmTogether2Mod-SteamDeck-x86_64.AppImage`** na aba [**Releases**](https://github.com/HugoFrajacomo/FarmTogether2Mod/releases).
+2. Na 1ª vez, marque **"É executável"** (*Propriedades → Permissões*) e dê duplo clique no `.AppImage`.
+3. Escolha **Instalar / Atualizar Mod** — ele detecta automaticamente o jogo no SSD ou cartão microSD, baixa o **BepInEx 6 (IL2CPP)** oficial, instala a build dedicada **`v1.7.1-steamdeck`** e copia automaticamente o comando do Proton para a área de transferência.
+4. Na Steam → *Farm Together 2* → **Propriedades → Geral → Opções de Inicialização**, cole:
+   ```text
+   WINEDLLOVERRIDES="winhttp=n,b" %command%
+   ```
+5. Volte para o **Modo Jogo** e abra o *Farm Together 2*!
 
 Para instalação manual, configuração ou compilação a partir do código-fonte, consulte o [TUTORIAL.md](TUTORIAL.md).
 
@@ -109,11 +120,15 @@ FarmTogether2Mod/
 ├── instalar.bat                               # Instalador automático (duplo clique)
 ├── instalar.ps1                               # Script PowerShell do instalador automático
 ├── dist/
-│   └── BepInEx/
-│       ├── plugins/UnlockHelper/
-│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.7.1)
-│       └── config/
-│           └── com.unlockhelper.ft2.cfg       # Configuração padrão
+│   ├── BepInEx/
+│   │   ├── plugins/UnlockHelper/
+│   │   │   └── UnlockHelper.dll               # Mod compilado para Windows (v1.7.1)
+│   │   └── config/
+│   │       └── com.unlockhelper.ft2.cfg       # Configuração padrão
+│   └── SteamDeck/
+│       └── BepInEx/plugins/UnlockHelper/
+│           └── UnlockHelper.dll               # Build dedicada para Steam Deck (v1.7.1-steamdeck)
+├── steamdeck/                                 # Instalador 1-clique (.AppImage) para SteamOS
 └── src/
     └── UnlockHelper/                          # Código-fonte completo em C# (.NET 6 / BepInEx 6 IL2CPP) + Assets PNG
 ```

@@ -25,8 +25,17 @@ public class ShopColorFilterUI : MonoBehaviour
     private const string BarName = "UnlockHelper_ColorFilterBar";
     private const string FooterBtnName = "UnlockHelper_ColorFooterBtn";
 
+#if !STEAMDECK
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+#endif
+
+    private static bool IsKeyDown(int vk) =>
+#if STEAMDECK
+        WinKeyState.IsDown(vk);
+#else
+        (GetAsyncKeyState(vk) & 0x8000) != 0;
+#endif
 
     public ShopColorFilterUI(IntPtr ptr) : base(ptr) { }
 
@@ -149,7 +158,7 @@ public class ShopColorFilterUI : MonoBehaviour
             return;
         }
 
-        bool vDown = (GetAsyncKeyState(VK_V) & 0x8000) != 0;
+        bool vDown = IsKeyDown(VK_V);
         bool padNext = GamepadHelper.ConsumeSinglePress(XboxBtn.RS, 0.18f) || GamepadHelper.RStickRightRepeated;
         bool padPrev = GamepadHelper.RStickLeftRepeated;
 

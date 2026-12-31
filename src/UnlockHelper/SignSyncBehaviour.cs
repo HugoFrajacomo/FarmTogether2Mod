@@ -19,8 +19,17 @@ public class SignSyncBehaviour : MonoBehaviour
     private const int VK_F5 = 0x74;
     private const string SyncButtonName = "UnlockHelper_SyncAllButton";
 
+#if !STEAMDECK
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+#endif
+
+    private static bool IsKeyDown(int vk) =>
+#if STEAMDECK
+        WinKeyState.IsDown(vk);
+#else
+        (GetAsyncKeyState(vk) & 0x8000) != 0;
+#endif
 
     public SignSyncBehaviour(IntPtr ptr) : base(ptr) { }
 
@@ -70,7 +79,7 @@ public class SignSyncBehaviour : MonoBehaviour
             return;
         }
 
-        bool f5 = (GetAsyncKeyState(VK_F5) & 0x8000) != 0;
+        bool f5 = IsKeyDown(VK_F5);
         bool padReplicate = ActivePanel.Interactable && GamepadHelper.ConsumeSinglePress(XboxBtn.RB, 0.25f);
         if ((f5 && !_f5WasDown) || padReplicate)
         {

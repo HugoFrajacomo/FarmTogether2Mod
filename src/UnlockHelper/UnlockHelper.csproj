@@ -12,6 +12,12 @@
     <GameDir>f:\SteamLibrary\steamapps\common\Farm Together 2</GameDir>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(SteamDeckBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);STEAMDECK</DefineConstants>
+    <OutputPath>bin\SteamDeck\</OutputPath>
+    <IntermediateOutputPath>obj\SteamDeck\</IntermediateOutputPath>
+  </PropertyGroup>
+
   <ItemGroup>
     <Reference Include="0Harmony">
       <HintPath>$(GameDir)\BepInEx\core\0Harmony.dll</HintPath>

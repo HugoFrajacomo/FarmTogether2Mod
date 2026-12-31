@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Farm Together 2 Mod Installer
+Comment=Instalador 1-clique do Unlock Helper & Construction Suite para Steam Deck
+Exec=AppRun
+Icon=farmtogether2-mod
+Categories=Game;Utility;
+Terminal=false
+X-AppImage-Version=1.7.1-steamdeck

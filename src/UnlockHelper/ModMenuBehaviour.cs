@@ -19,8 +19,17 @@ public class ModMenuBehaviour : MonoBehaviour
     private const string ModsButtonName = "UnlockHelper_ModsButton";
     private const string ModRowPrefix = "UnlockHelper_ModRow_";
 
+#if !STEAMDECK
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+#endif
+
+    private static bool IsKeyDown(int vk) =>
+#if STEAMDECK
+        WinKeyState.IsDown(vk);
+#else
+        (GetAsyncKeyState(vk) & 0x8000) != 0;
+#endif
 
     public ModMenuBehaviour(IntPtr ptr) : base(ptr) { }
 
@@ -91,7 +100,7 @@ public class ModMenuBehaviour : MonoBehaviour
                     RefreshCurrentPage(keepSelection: true);
                 }
 
-                bool escDown = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+                bool escDown = IsKeyDown(VK_ESCAPE);
                 if (escDown && !_escWasDown)
                 {
                     CloseInternal();
@@ -251,7 +260,7 @@ public class ModMenuBehaviour : MonoBehaviour
 
             _isOpen = true;
             _currentPage = 0;
-            _escWasDown = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+            _escWasDown = IsKeyDown(VK_ESCAPE);
 
             RefreshCurrentPage();
         }

@@ -16,8 +16,17 @@ public class BlueprintLibraryUI : MonoBehaviour
     private const int VK_ESCAPE = 0x1B;
     private const int ItemsPerPage = 7;
 
+#if !STEAMDECK
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+#endif
+
+    private static bool IsKeyDown(int vk) =>
+#if STEAMDECK
+        WinKeyState.IsDown(vk);
+#else
+        (GetAsyncKeyState(vk) & 0x8000) != 0;
+#endif
 
     public BlueprintLibraryUI(IntPtr ptr) : base(ptr) { }
 
@@ -96,8 +105,8 @@ public class BlueprintLibraryUI : MonoBehaviour
             return;
         }
 
-        bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
-        bool esc = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+        bool f10 = IsKeyDown(VK_F10);
+        bool esc = IsKeyDown(VK_ESCAPE);
 
         var player = FindLocalPlayer();
         bool busy = player == null || !player.IsInFarm || player.IsBusy || ModMenuBehaviour.IsOpen;
@@ -390,8 +399,13 @@ public class BlueprintLibraryUI : MonoBehaviour
         int totalPages = Math.Max(1, (_presets.Count + ItemsPerPage - 1) / ItemsPerPage);
         _page = Math.Clamp(_page, 0, totalPages - 1);
 
+#if STEAMDECK
+        float w = 560f;
+        float h = 470f;
+#else
         float w = 500f;
         float h = 440f;
+#endif
         float x = (Screen.width - w) * 0.5f;
         float y = (Screen.height - h) * 0.5f;
 
@@ -586,7 +600,11 @@ public class BlueprintLibraryUI : MonoBehaviour
 
         _styleTitle = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 16,
+#else
             fontSize = 14,
+#endif
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter
         };
@@ -594,7 +612,11 @@ public class BlueprintLibraryUI : MonoBehaviour
 
         _styleName = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 15,
+#else
             fontSize = 13,
+#endif
             fontStyle = FontStyle.Bold,
             clipping = TextClipping.Clip
         };
@@ -602,14 +624,22 @@ public class BlueprintLibraryUI : MonoBehaviour
 
         _styleMeta = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 13,
+#else
             fontSize = 11,
+#endif
             clipping = TextClipping.Clip
         };
         _styleMeta.normal.textColor = new Color(0.38f, 0.25f, 0.14f);
 
         _styleEmpty = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 15,
+#else
             fontSize = 13,
+#endif
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             wordWrap = true,
@@ -629,7 +659,11 @@ public class BlueprintLibraryUI : MonoBehaviour
     {
         var s = new GUIStyle(GUI.skin.button)
         {
+#if STEAMDECK
+            fontSize = 13,
+#else
             fontSize = 11,
+#endif
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             padding = new RectOffset(4, 4, 2, 2),

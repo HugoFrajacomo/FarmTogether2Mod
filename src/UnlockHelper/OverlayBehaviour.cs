@@ -13,8 +13,17 @@ public class OverlayBehaviour : MonoBehaviour
     private const int VK_F9 = 0x78;
     private const int ItemsPerPage = 6;
 
+#if !STEAMDECK
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+#endif
+
+    private static bool IsKeyDown(int vk) =>
+#if STEAMDECK
+        WinKeyState.IsDown(vk);
+#else
+        (GetAsyncKeyState(vk) & 0x8000) != 0;
+#endif
 
     public OverlayBehaviour(IntPtr ptr) : base(ptr) { }
 
@@ -48,7 +57,11 @@ public class OverlayBehaviour : MonoBehaviour
     private bool _f9WasDown = false;
     private bool _onGuiErrorLogged = false;
 
+#if STEAMDECK
+    private Rect _panelRect = new Rect(20f, 80f, 440f, 504f);
+#else
     private Rect _panelRect = new Rect(20f, 90f, 390f, 474f);
+#endif
     private bool _dragging = false;
     private Vector2 _dragOffset;
     private int _scrollOffset = 0;
@@ -112,7 +125,7 @@ public class OverlayBehaviour : MonoBehaviour
 
         if (Application.isFocused)
         {
-            bool f8Down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+            bool f8Down = IsKeyDown(VK_F8);
             bool padToggle = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen &&
                              GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.LB, 0.28f);
             if ((f8Down && !_f8WasDown) || padToggle)
@@ -121,7 +134,7 @@ public class OverlayBehaviour : MonoBehaviour
             }
             _f8WasDown = f8Down;
 
-            bool f9Down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+            bool f9Down = IsKeyDown(VK_F9);
             bool padMinimize = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen &&
                                GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.RS, 0.28f);
             if ((f9Down && !_f9WasDown) || padMinimize)
@@ -581,7 +594,11 @@ public class OverlayBehaviour : MonoBehaviour
 
         _styleTitle = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 15,
+#else
             fontSize = 13,
+#endif
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleLeft
         };
@@ -589,14 +606,22 @@ public class OverlayBehaviour : MonoBehaviour
 
         _styleSeason = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 13,
+#else
             fontSize = 11,
+#endif
             alignment = TextAnchor.MiddleRight
         };
         _styleSeason.normal.textColor = new Color(0.68f, 0.86f, 1.0f);
 
         _styleBtn = new GUIStyle(GUI.skin.button)
         {
+#if STEAMDECK
+            fontSize = 12,
+#else
             fontSize = 11,
+#endif
             alignment = TextAnchor.MiddleCenter,
             padding = new RectOffset(4, 4, 2, 2)
         };
@@ -616,7 +641,11 @@ public class OverlayBehaviour : MonoBehaviour
 
         _styleItemName = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 14,
+#else
             fontSize = 12,
+#endif
             fontStyle = FontStyle.Bold,
             clipping = TextClipping.Clip
         };
@@ -624,7 +653,11 @@ public class OverlayBehaviour : MonoBehaviour
 
         _styleItemLevel = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 14,
+#else
             fontSize = 12,
+#endif
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleRight
         };
@@ -632,14 +665,22 @@ public class OverlayBehaviour : MonoBehaviour
 
         _stylePlantedOk = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 12,
+#else
             fontSize = 10,
+#endif
             alignment = TextAnchor.MiddleRight
         };
         _stylePlantedOk.normal.textColor = new Color(0.55f, 0.90f, 0.62f);
 
         _stylePlantedZero = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 12,
+#else
             fontSize = 10,
+#endif
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleRight
         };
@@ -647,14 +688,22 @@ public class OverlayBehaviour : MonoBehaviour
 
         _styleTarget = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 13,
+#else
             fontSize = 11,
+#endif
             clipping = TextClipping.Clip
         };
         _styleTarget.normal.textColor = new Color(0.75f, 0.84f, 0.94f);
 
         _styleFooter = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 12,
+#else
             fontSize = 10,
+#endif
             alignment = TextAnchor.MiddleCenter,
             richText = true
         };
@@ -662,7 +711,11 @@ public class OverlayBehaviour : MonoBehaviour
 
         _styleEmpty = new GUIStyle(GUI.skin.label)
         {
+#if STEAMDECK
+            fontSize = 14,
+#else
             fontSize = 12,
+#endif
             alignment = TextAnchor.MiddleCenter
         };
         _styleEmpty.normal.textColor = new Color(0.65f, 0.75f, 0.85f);

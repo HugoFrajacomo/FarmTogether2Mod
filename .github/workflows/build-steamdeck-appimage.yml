@@ -1,0 +1,70 @@
+name: Build Steam Deck AppImage
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'steamdeck/**'
+      - 'dist/SteamDeck/**'
+      - '.github/workflows/build-steamdeck-appimage.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure Unix line endings and executable bits
+        run: |
+          sed -i 's/\r$//' steamdeck/AppDir/AppRun steamdeck/build-appimage.sh steamdeck/AppDir/farmtogether2-mod.desktop
+          chmod +x steamdeck/AppDir/AppRun steamdeck/build-appimage.sh
+
+      - name: Build and verify Steam Deck AppImage
+        run: bash steamdeck/build-appimage.sh
+
+      - name: Upload AppImage workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FarmTogether2Mod-SteamDeck-x86_64
+          path: FarmTogether2Mod-SteamDeck-x86_64.AppImage
+
+      - name: Publish GitHub Release (v1.7.1-steamdeck)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.7.1-steamdeck"
+          ASSET="FarmTogether2Mod-SteamDeck-x86_64.AppImage"
+          cat > /tmp/release_notes.md <<'EOF'
+          ## Instalador 1-Clique para Steam Deck (`v1.7.1-steamdeck`)
+
+          Build dedicada para **Steam Deck (SteamOS / Proton)** mantendo a versão de Windows completamente isolada.
+
+          ### Como instalar no Steam Deck
+          1. No **Modo Desktop**, baixe **`FarmTogether2Mod-SteamDeck-x86_64.AppImage`** abaixo.
+          2. Na 1ª vez, clique com o botão direito (L2) → **Propriedades → Permissões → marcar "É executável"** e dê duplo clique.
+          3. Clique em **Instalar / Atualizar Mod** — o instalador detecta o jogo no SSD ou cartão microSD, baixa o **BepInEx 6 (IL2CPP)** automaticamente (se ainda não estiver instalado), instala o `UnlockHelper.dll` (`v1.7.1-steamdeck`) e **já copia o comando do Proton para a área de transferência**.
+          4. Na **Steam** → *Farm Together 2* → **Propriedades → Geral → Opções de Inicialização**, cole:
+             ```
+             WINEDLLOVERRIDES="winhttp=n,b" %command%
+             ```
+          5. Volte para o **Modo Jogo** e abra o *Farm Together 2*!
+
+          ### Novidades específicas da build Steam Deck
+          - Proteção segura (`WinKeyState`) nas leituras de teclado Win32 sob Wine/Proton.
+          - Fontes e painéis IMGUI (`Overlay` e `Presets`) ampliados para melhor legibilidade na tela de 7" (`1280×800`).
+          - Todos os 15 recursos + suporte completo a controle (`Start → Mods`, `LS+X`, `LS+Y`, `LS+B`, `LS+RB`, `LS+LB`, `RB`).
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --title "Farm Together 2 Mod — Steam Deck AppImage ($TAG)" --notes-file /tmp/release_notes.md
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "Farm Together 2 Mod — Steam Deck AppImage ($TAG)" \
+              --notes-file /tmp/release_notes.md
+          fi

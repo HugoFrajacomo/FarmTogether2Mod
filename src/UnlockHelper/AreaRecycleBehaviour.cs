@@ -44,8 +44,17 @@ public class AreaRecycleBehaviour : MonoBehaviour
     private const int VK_F4 = 0x73;
     private const int VK_ESCAPE = 0x1B;
 
+#if !STEAMDECK
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+#endif
+
+    private static bool IsKeyDown(int vk) =>
+#if STEAMDECK
+        WinKeyState.IsDown(vk);
+#else
+        (GetAsyncKeyState(vk) & 0x8000) != 0;
+#endif
 
     public AreaRecycleBehaviour(IntPtr ptr) : base(ptr) { }
 
@@ -207,8 +216,8 @@ public class AreaRecycleBehaviour : MonoBehaviour
             return;
         }
 
-        bool f4 = (GetAsyncKeyState(VK_F4) & 0x8000) != 0;
-        bool esc = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+        bool f4 = IsKeyDown(VK_F4);
+        bool esc = IsKeyDown(VK_ESCAPE);
 
         bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen;
 

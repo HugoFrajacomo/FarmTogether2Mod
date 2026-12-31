@@ -11,7 +11,7 @@ Este guia explica passo a passo como **instalar**, **usar**, **configurar**, **c
 
 ---
 
-## ⚡ Método 1: Instalação Automática (Recomendado)
+## ⚡ Método 1: Instalação Automática no Windows (Recomendado)
 
 1. No GitHub, clique em **Code → Download ZIP** e extraia a pasta do repositório no seu PC.
 2. Abra a pasta extraída e dê duplo clique em **`instalar.bat`**.
@@ -21,6 +21,28 @@ Este guia explica passo a passo como **instalar**, **usar**, **configurar**, **c
    - Copiar `UnlockHelper.dll` para `BepInEx\plugins\UnlockHelper\` e a configuração padrão para `BepInEx\config\`.
 4. **Abra o Farm Together 2 pela Steam.**
    - Na **primeira vez** que o jogo abrir com o BepInEx, o carregamento pode demorar cerca de **20 a 40 segundos a mais** enquanto o BepInEx gera a pasta `BepInEx\interop`. Nas próximas vezes, o jogo abre na velocidade normal.
+
+---
+
+## 🎮 Método 1B: Instalação 1-Clique no Steam Deck (`.AppImage`)
+
+O *Farm Together 2* roda no Steam Deck via **Proton** e possui uma build dedicada **`v1.7.1-steamdeck`** (isolada da versão de Windows, com proteção extra para chamadas Win32 no Wine/Proton e fontes IMGUI ampliadas para a tela de 7" em `1280×800`).
+
+1. Mude para o **Modo Desktop** no Steam Deck e abra o navegador.
+2. Baixe **`FarmTogether2Mod-SteamDeck-x86_64.AppImage`** na página de [**Releases**](https://github.com/HugoFrajacomo/FarmTogether2Mod/releases).
+3. Na primeira vez, clique com o botão direito (`L2`) no arquivo → **Propriedades → Permissões → marcar "É executável"** e dê duplo clique.
+4. No menu nativo (`kdialog`), clique em **Instalar / Atualizar Mod**:
+   - O instalador detecta automaticamente o jogo no **SSD interno** ou em qualquer **cartão microSD**.
+   - Se o **BepInEx 6 (IL2CPP)** ainda não estiver instalado, ele baixa e extrai automaticamente (nas atualizações seguintes o download é pulado).
+   - Instala o `UnlockHelper.dll` (`v1.7.1-steamdeck`) preservando suas configurações e presets salvos.
+   - **Copia automaticamente** o comando obrigatório do Proton para a área de transferência.
+5. **Passo obrigatório na Steam (apenas na 1ª vez):** abra a Steam → **Farm Together 2 → Propriedades → Geral → Opções de Inicialização** e cole:
+   ```text
+   WINEDLLOVERRIDES="winhttp=n,b" %command%
+   ```
+6. Volte para o **Modo Jogo** e abra o *Farm Together 2*! (Na 1ª inicialização com BepInEx, aguarde ~30s extras.)
+
+> 💡 O mesmo `.AppImage` também permite **atualizar** o mod com 1 clique, **desinstalar** (apenas o mod ou tudo incluindo BepInEx) ou copiar novamente o comando do Proton.
 
 ---
 

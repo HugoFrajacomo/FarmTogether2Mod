@@ -16,8 +16,17 @@ public class BlueprintBehaviour : MonoBehaviour
     private const int VK_R = 0x52;
     private const int VK_ESCAPE = 0x1B;
 
+#if !STEAMDECK
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+#endif
+
+    private static bool IsKeyDown(int vk) =>
+#if STEAMDECK
+        WinKeyState.IsDown(vk);
+#else
+        (GetAsyncKeyState(vk) & 0x8000) != 0;
+#endif
 
     public BlueprintBehaviour(IntPtr ptr) : base(ptr) { }
 
@@ -293,12 +302,12 @@ public class BlueprintBehaviour : MonoBehaviour
             return;
         }
 
-        bool lmb = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-        bool f6 = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
-        bool f7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
-        bool g = (GetAsyncKeyState(VK_G) & 0x8000) != 0;
-        bool r = (GetAsyncKeyState(VK_R) & 0x8000) != 0;
-        bool esc = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+        bool lmb = IsKeyDown(VK_LBUTTON);
+        bool f6 = IsKeyDown(VK_F6);
+        bool f7 = IsKeyDown(VK_F7);
+        bool g = IsKeyDown(VK_G);
+        bool r = IsKeyDown(VK_R);
+        bool esc = IsKeyDown(VK_ESCAPE);
 
         bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen;
 
