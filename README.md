@@ -100,7 +100,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 ### 🎮 Steam Deck (AppImage 1-Clique)
 1. No **Modo Desktop** do Steam Deck, baixe **`FarmTogether2Mod-SteamDeck-x86_64.AppImage`** na aba [**Releases**](https://github.com/HugoFrajacomo/FarmTogether2Mod/releases).
 2. Na 1ª vez, marque **"É executável"** (*Propriedades → Permissões*) e dê duplo clique no `.AppImage`.
-3. Escolha **Instalar / Atualizar Mod** — ele detecta automaticamente o jogo no SSD ou cartão microSD, baixa o **BepInEx 6 (IL2CPP)** oficial, instala a build dedicada **`v1.7.1-steamdeck`** e copia automaticamente o comando do Proton para a área de transferência.
+3. Escolha **Instalar / Atualizar Mod** — ele detecta automaticamente o jogo no SSD ou cartão microSD, instala o **BepInEx 6 (IL2CPP)** já embutido (100% offline) + a build dedicada **`v1.7.1-steamdeck`** e copia automaticamente o comando do Proton para a área de transferência.
 4. Na Steam → *Farm Together 2* → **Propriedades → Geral → Opções de Inicialização**, cole:
    ```text
    WINEDLLOVERRIDES="winhttp=n,b" %command%

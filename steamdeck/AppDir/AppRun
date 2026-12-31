@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -u
 
 APPDIR="$(dirname "$(readlink -f "$0")")"
 MOD_VERSION="1.7.1-steamdeck"
 APP_TITLE="Farm Together 2 — Mod Installer (Steam Deck)"
 PROTON_LAUNCH_OPT='WINEDLLOVERRIDES="winhttp=n,b" %command%'
-BEPINEX_URL="https://builds.bepinex.dev/projects/bepinex_be"
+LOG_FILE="/tmp/ft2-mod-installer.log"
+
+: > "$LOG_FILE" 2>/dev/null || true
+log() {
+    printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*" >> "$LOG_FILE" 2>/dev/null || true
+}
+
+log "=== Iniciando $APP_TITLE ($MOD_VERSION) ==="
+log "APPDIR=$APPDIR"
 
 # Detect UI backend: native KDE kdialog (SteamOS), zenity (GNOME/GTK), or CLI fallback
 UI="cli"
@@ -16,6 +24,7 @@ if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         UI="zenity"
     fi
 fi
+log "UI backend=$UI"
 
 # Detect qdbus binary (KDE Plasma 6 uses qdbus6 or qdbus-qt6; Plasma 5 uses qdbus)
 QDBUS=""
@@ -25,38 +34,49 @@ for candidate in qdbus6 qdbus-qt6 qdbus qdbus-qt5; do
         break
     fi
 done
+log "QDBUS=${QDBUS:-none}"
 
 copy_to_clipboard() {
     local text="$1"
     if [ -n "$QDBUS" ]; then
-        "$QDBUS" org.kde.klipper /klipper setClipboardContents "$text" >/dev/null 2>&1 && return 0 || true
+        if "$QDBUS" org.kde.klipper /klipper setClipboardContents "$text" >/dev/null 2>&1; then
+            return 0
+        fi
     fi
     if command -v wl-copy >/dev/null 2>&1; then
-        printf '%s' "$text" | wl-copy >/dev/null 2>&1 && return 0 || true
+        if printf '%s' "$text" | wl-copy >/dev/null 2>&1; then
+            return 0
+        fi
     fi
     if command -v xclip >/dev/null 2>&1; then
-        printf '%s' "$text" | xclip -selection clipboard >/dev/null 2>&1 && return 0 || true
+        if printf '%s' "$text" | xclip -selection clipboard >/dev/null 2>&1; then
+            return 0
+        fi
     fi
     if command -v xsel >/dev/null 2>&1; then
-        printf '%s' "$text" | xsel --clipboard --input >/dev/null 2>&1 && return 0 || true
+        if printf '%s' "$text" | xsel --clipboard --input >/dev/null 2>&1; then
+            return 0
+        fi
     fi
     return 1
 }
 
 ui_info() {
     local msg="$1"
+    log "INFO: $msg"
     case "$UI" in
-        kdialog) kdialog --title "$APP_TITLE" --msgbox "$msg" ;;
-        zenity)  zenity --info --title="$APP_TITLE" --width=520 --text="$msg" ;;
+        kdialog) kdialog --title "$APP_TITLE" --msgbox "$msg" || true ;;
+        zenity)  zenity --info --title="$APP_TITLE" --width=540 --text="$msg" || true ;;
         *)       printf '\n[INFO] %s\n' "$msg" ;;
     esac
 }
 
 ui_error() {
     local msg="$1"
+    log "ERROR: $msg"
     case "$UI" in
-        kdialog) kdialog --title "$APP_TITLE" --error "$msg" ;;
-        zenity)  zenity --error --title="$APP_TITLE" --width=500 --text="$msg" ;;
+        kdialog) kdialog --title "$APP_TITLE" --error "$msg" || true ;;
+        zenity)  zenity --error --title="$APP_TITLE" --width=520 --text="$msg" || true ;;
         *)       printf '\n[ERRO] %s\n' "$msg" >&2 ;;
     esac
 }
@@ -65,10 +85,10 @@ ui_yesno() {
     local msg="$1"
     case "$UI" in
         kdialog) kdialog --title "$APP_TITLE" --yesno "$msg" ;;
-        zenity)  zenity --question --title="$APP_TITLE" --width=500 --text="$msg" ;;
+        zenity)  zenity --question --title="$APP_TITLE" --width=520 --text="$msg" ;;
         *)
             printf '\n%s [s/N]: ' "$msg"
-            read -r ans
+            read -r ans || return 1
             [[ "$ans" =~ ^[sSyY]$ ]]
             ;;
     esac
@@ -77,12 +97,12 @@ ui_yesno() {
 ui_pick_dir() {
     local start_dir="${1:-$HOME}"
     case "$UI" in
-        kdialog) kdialog --title "Selecione a pasta do Farm Together 2 (onde está FarmTogether2.exe)" --getexistingdirectory "$start_dir" || true ;;
-        zenity)  zenity --file-selection --directory --title="Selecione a pasta do Farm Together 2" --filename="$start_dir/" || true ;;
+        kdialog) kdialog --title "Selecione a pasta do Farm Together 2 (onde está FarmTogether2.exe)" --getexistingdirectory "$start_dir" 2>/dev/null || true ;;
+        zenity)  zenity --file-selection --directory --title="Selecione a pasta do Farm Together 2" --filename="$start_dir/" 2>/dev/null || true ;;
         *)
             printf '\nCole o caminho da pasta onde está FarmTogether2.exe: ' >&2
-            read -r chosen
-            printf '%s' "$chosen"
+            read -r chosen || true
+            printf '%s' "${chosen:-}"
             ;;
     esac
 }
@@ -91,28 +111,28 @@ ui_main_menu() {
     case "$UI" in
         kdialog)
             kdialog --title "$APP_TITLE" --menu \
-                "Farm Together 2 — Unlock Helper & Construction Suite ($MOD_VERSION)\n\nEscolha uma ação:" \
-                "install"   "Instalar / Atualizar Mod (BepInEx 6 + UnlockHelper)" \
+                "Farm Together 2 — Unlock Helper & Construction Suite ($MOD_VERSION)\n(Instalação 100% offline — BepInEx 6 + Mod já inclusos)\n\nEscolha uma ação:" \
+                "install"   "Instalar / Atualizar Mod (1 clique — offline)" \
                 "uninstall" "Desinstalar Mod" \
                 "proton"    "Copiar comando de inicialização do Proton" \
-                || true
+                2>/dev/null || true
             ;;
         zenity)
             zenity --list --radiolist \
                 --title="$APP_TITLE" \
-                --width=560 --height=290 \
-                --text="Unlock Helper & Construction Suite ($MOD_VERSION)" \
+                --width=580 --height=300 \
+                --text="Unlock Helper & Construction Suite ($MOD_VERSION) — 100% offline" \
                 --column="" --column="Ação" --column="Descrição" --hide-column=2 --print-column=2 \
-                TRUE  "install"   "Instalar / Atualizar Mod (BepInEx 6 + UnlockHelper)" \
+                TRUE  "install"   "Instalar / Atualizar Mod (1 clique — offline)" \
                 FALSE "uninstall" "Desinstalar Mod" \
                 FALSE "proton"    "Copiar comando de inicialização do Proton" \
-                || true
+                2>/dev/null || true
             ;;
         *)
             printf '\n=== %s (%s) ===\n' "$APP_TITLE" "$MOD_VERSION" >&2
             printf '1) Instalar / Atualizar Mod\n2) Desinstalar Mod\n3) Copiar comando Proton\n0) Sair\nEscolha: ' >&2
-            read -r opt
-            case "$opt" in
+            read -r opt || true
+            case "${opt:-}" in
                 1) printf 'install' ;;
                 2) printf 'uninstall' ;;
                 3) printf 'proton' ;;
@@ -122,7 +142,7 @@ ui_main_menu() {
     esac
 }
 
-# Progress dialog helpers (kdialog dbus progressbar with safe fallback)
+# Progress dialog helpers (kdialog dbus progressbar with completely non-fatal fallback)
 PB_REF=""
 progress_open() {
     local msg="$1"
@@ -137,8 +157,8 @@ progress_open() {
 progress_set() {
     local pct="$1"
     local msg="$2"
+    log "PROGRESS ${pct}%: $msg"
     if [ -n "$PB_REF" ] && [ -n "$QDBUS" ]; then
-        # PB_REF is "<service> <path>"
         # shellcheck disable=SC2086
         "$QDBUS" $PB_REF Set "" value "$pct" >/dev/null 2>&1 || true
         # shellcheck disable=SC2086
@@ -173,12 +193,12 @@ find_game_dir() {
         if [ -f "$vdf" ]; then
             while IFS= read -r lib_path; do
                 [ -n "$lib_path" ] && candidates+=("$lib_path/steamapps/common/Farm Together 2")
-            done < <(grep -oE '"path"[[:space:]]+"[^"]+"' "$vdf" | sed -E 's/^"path"[[:space:]]+"(.*)"$/\1/' | sed 's|\\\\|/|g')
+            done < <(grep -oE '"path"[[:space:]]+"[^"]+"' "$vdf" 2>/dev/null | sed -E 's/^"path"[[:space:]]+"(.*)"$/\1/' | sed 's|\\\\|/|g' || true)
         fi
     done
 
     # Scan mounted Steam Deck microSD cards and external drives
-    for mount_base in /run/media /run/media/"$USER"; do
+    for mount_base in /run/media "/run/media/${USER:-deck}"; do
         if [ -d "$mount_base" ]; then
             for dev in "$mount_base"/*; do
                 [ -d "$dev" ] || continue
@@ -201,11 +221,13 @@ find_game_dir() {
 resolve_game_dir() {
     local detected=""
     if detected="$(find_game_dir)"; then
+        log "Pasta detectada automaticamente: $detected"
         if ui_yesno "Pasta do Farm Together 2 encontrada:\n\n$detected\n\nDeseja usar esta pasta?\n(Clique em Não para selecionar outra pasta manualmente)"; then
             printf '%s' "$detected"
             return 0
         fi
     else
+        log "Pasta não detectada automaticamente; abrindo seletor manual."
         ui_info "Não foi possível localizar o Farm Together 2 automaticamente.\n\nNa próxima janela, selecione a pasta onde está o arquivo FarmTogether2.exe (SSD ou cartão microSD)."
     fi
 
@@ -224,20 +246,6 @@ resolve_game_dir() {
     return 0
 }
 
-extract_zip() {
-    local zip_file="$1"
-    local dest_dir="$2"
-    if command -v unzip >/dev/null 2>&1; then
-        unzip -oq "$zip_file" -d "$dest_dir"
-    elif command -v bsdtar >/dev/null 2>&1; then
-        bsdtar -xf "$zip_file" -C "$dest_dir"
-    elif command -v python3 >/dev/null 2>&1; then
-        python3 -m zipfile -e "$zip_file" "$dest_dir"
-    else
-        return 1
-    fi
-}
-
 do_install() {
     if pgrep -fi "FarmTogether2.exe" >/dev/null 2>&1; then
         if ! ui_yesno "O Farm Together 2 parece estar aberto.\n\nRecomenda-se fechar o jogo antes de instalar ou atualizar os mods.\nDeseja continuar mesmo assim?"; then
@@ -249,81 +257,60 @@ do_install() {
     if ! game_dir="$(resolve_game_dir)"; then
         return 0
     fi
+    log "Instalando em: $game_dir"
 
+    local src_bepinex="$APPDIR/payload/bepinex"
     local src_dll="$APPDIR/payload/UnlockHelper.dll"
     local src_cfg="$APPDIR/payload/com.unlockhelper.ft2.cfg"
 
     if [ ! -f "$src_dll" ]; then
-        ui_error "Arquivo interno UnlockHelper.dll não encontrado dentro do AppImage."
+        ui_error "Arquivo interno UnlockHelper.dll não encontrado dentro do AppImage.\nLog: $LOG_FILE"
         return 1
     fi
 
-    progress_open "Preparando instalação em:\n$game_dir"
-    progress_set 10 "Verificando BepInEx 6 (IL2CPP win-x64)..."
-
-    local installed_bepinex="no"
-    if [ ! -f "$game_dir/BepInEx/core/BepInEx.Unity.IL2CPP.dll" ]; then
-        if ! command -v curl >/dev/null 2>&1; then
-            progress_close
-            ui_error "O comando 'curl' não foi encontrado no sistema para baixar o BepInEx 6."
-            return 1
-        fi
-
-        progress_set 20 "Consultando versão mais recente do BepInEx 6 (IL2CPP)..."
-        local html
-        if ! html="$(curl -fsSL "$BEPINEX_URL")"; then
-            progress_close
-            ui_error "Falha ao acessar $BEPINEX_URL.\nVerifique a conexão com a internet no Steam Deck e tente novamente."
-            return 1
-        fi
-
-        local rel_path
-        rel_path="$(printf '%s' "$html" | grep -oE 'href="[^"]*BepInEx-Unity\.IL2CPP-win-x64[^"]*\.zip"' | head -n 1 | sed -E 's/^href="(.*)"$/\1/')"
-        if [ -z "$rel_path" ]; then
-            progress_close
-            ui_error "Não foi possível localizar o link de download do BepInEx-Unity.IL2CPP-win-x64.\nBaixe manualmente em: $BEPINEX_URL"
-            return 1
-        fi
-
-        local dl_url
-        if [[ "$rel_path" == http* ]]; then
-            dl_url="$rel_path"
-        else
-            dl_url="https://builds.bepinex.dev${rel_path}"
-        fi
-
-        local tmp_zip
-        tmp_zip="$(mktemp /tmp/BepInEx6_IL2CPP_FT2_XXXXXX.zip)"
-
-        progress_set 40 "Baixando BepInEx 6 IL2CPP (win-x64)..."
-        if ! curl -fSL -o "$tmp_zip" "$dl_url"; then
-            rm -f "$tmp_zip"
-            progress_close
-            ui_error "Falha ao baixar o BepInEx 6 de:\n$dl_url"
-            return 1
-        fi
-
-        progress_set 70 "Extraindo BepInEx 6 na pasta do jogo..."
-        if ! extract_zip "$tmp_zip" "$game_dir"; then
-            rm -f "$tmp_zip"
-            progress_close
-            ui_error "Não foi possível extrair o arquivo ZIP do BepInEx 6 (unzip/bsdtar/python3 indisponível ou ZIP corrompido)."
-            return 1
-        fi
-
-        rm -f "$tmp_zip"
-        installed_bepinex="yes"
-    else
-        progress_set 65 "BepInEx 6 já instalado — atualizando apenas o mod..."
+    if [ ! -d "$src_bepinex" ] || [ ! -f "$src_bepinex/winhttp.dll" ]; then
+        ui_error "Arquivos internos do BepInEx 6 não encontrados dentro do AppImage.\nLog: $LOG_FILE"
+        return 1
     fi
 
-    progress_set 85 "Instalando UnlockHelper.dll ($MOD_VERSION)..."
-    mkdir -p "$game_dir/BepInEx/plugins/UnlockHelper"
-    mkdir -p "$game_dir/BepInEx/config"
-    cp -f "$src_dll" "$game_dir/BepInEx/plugins/UnlockHelper/UnlockHelper.dll"
+    if [ ! -w "$game_dir" ]; then
+        ui_error "Sem permissão de escrita na pasta do jogo:\n$game_dir\n\nVerifique se o cartão SD ou pasta não está montado como somente leitura."
+        return 1
+    fi
+
+    progress_open "Instalando mods em:\n$game_dir"
+    progress_set 15 "Verificando BepInEx 6 (IL2CPP win-x64)..."
+
+    local installed_bepinex="no"
+    if [ ! -f "$game_dir/BepInEx/core/BepInEx.Unity.IL2CPP.dll" ] || [ ! -f "$game_dir/winhttp.dll" ]; then
+        progress_set 40 "Copiando BepInEx 6 IL2CPP embutido (100% offline)..."
+        if ! cp -rLf "$src_bepinex"/. "$game_dir/" 2>>"$LOG_FILE"; then
+            progress_close
+            ui_error "Falha ao copiar os arquivos do BepInEx 6 para:\n$game_dir\n\nDetalhes em: $LOG_FILE"
+            return 1
+        fi
+        installed_bepinex="yes"
+        log "BepInEx 6 copiado com sucesso do payload embutido."
+    else
+        progress_set 60 "BepInEx 6 já instalado — atualizando apenas o mod..."
+        log "BepInEx 6 já estava presente."
+    fi
+
+    progress_set 80 "Instalando UnlockHelper.dll ($MOD_VERSION)..."
+    if ! mkdir -p "$game_dir/BepInEx/plugins/UnlockHelper" "$game_dir/BepInEx/config" 2>>"$LOG_FILE"; then
+        progress_close
+        ui_error "Falha ao criar diretórios em:\n$game_dir/BepInEx\n\nDetalhes em: $LOG_FILE"
+        return 1
+    fi
+
+    if ! cp -f "$src_dll" "$game_dir/BepInEx/plugins/UnlockHelper/UnlockHelper.dll" 2>>"$LOG_FILE"; then
+        progress_close
+        ui_error "Falha ao copiar UnlockHelper.dll para:\n$game_dir/BepInEx/plugins/UnlockHelper/\n\nVerifique se o jogo está fechado. Detalhes em: $LOG_FILE"
+        return 1
+    fi
 
     if [ -f "$src_cfg" ] && [ ! -f "$game_dir/BepInEx/config/com.unlockhelper.ft2.cfg" ]; then
-        cp -f "$src_cfg" "$game_dir/BepInEx/config/com.unlockhelper.ft2.cfg"
+        cp -f "$src_cfg" "$game_dir/BepInEx/config/com.unlockhelper.ft2.cfg" 2>>"$LOG_FILE" || true
     fi
 
     progress_set 100 "Instalação concluída!"
@@ -338,7 +325,7 @@ do_install() {
 
     local bep_note
     if [ "$installed_bepinex" = "yes" ]; then
-        bep_note="• BepInEx 6 (IL2CPP) baixado e instalado.\n• Na 1ª abertura do jogo, aguarde ~30s extras para gerar o cache."
+        bep_note="• BepInEx 6 (IL2CPP) instalado diretamente do pacote offline.\n• Na 1ª abertura do jogo, aguarde ~30s extras para gerar o cache."
     else
         bep_note="• BepInEx 6 já estava presente (suas configurações e presets foram preservados)."
     fi
@@ -396,6 +383,7 @@ do_copy_proton() {
 main() {
     local action
     action="$(ui_main_menu)"
+    log "Ação escolhida: ${action:-<cancelado>}"
     case "$action" in
         install)   do_install ;;
         uninstall) do_uninstall ;;

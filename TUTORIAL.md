@@ -33,7 +33,7 @@ O *Farm Together 2* roda no Steam Deck via **Proton** e possui uma build dedicad
 3. Na primeira vez, clique com o botão direito (`L2`) no arquivo → **Propriedades → Permissões → marcar "É executável"** e dê duplo clique.
 4. No menu nativo (`kdialog`), clique em **Instalar / Atualizar Mod**:
    - O instalador detecta automaticamente o jogo no **SSD interno** ou em qualquer **cartão microSD**.
-   - Se o **BepInEx 6 (IL2CPP)** ainda não estiver instalado, ele baixa e extrai automaticamente (nas atualizações seguintes o download é pulado).
+   - Se o **BepInEx 6 (IL2CPP)** ainda não estiver instalado, ele é copiado diretamente do próprio `.AppImage` (**100% offline**, sem precisar baixar nada na hora).
    - Instala o `UnlockHelper.dll` (`v1.7.1-steamdeck`) preservando suas configurações e presets salvos.
    - **Copia automaticamente** o comando obrigatório do Proton para a área de transferência.
 5. **Passo obrigatório na Steam (apenas na 1ª vez):** abra a Steam → **Farm Together 2 → Propriedades → Geral → Opções de Inicialização** e cole:

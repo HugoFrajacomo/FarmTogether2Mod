@@ -40,21 +40,23 @@ jobs:
           TAG="v1.7.1-steamdeck"
           ASSET="FarmTogether2Mod-SteamDeck-x86_64.AppImage"
           cat > /tmp/release_notes.md <<'EOF'
-          ## Instalador 1-Clique para Steam Deck (`v1.7.1-steamdeck`)
+          ## Instalador 1-Clique Offline para Steam Deck (`v1.7.1-steamdeck`)
 
-          Build dedicada para **Steam Deck (SteamOS / Proton)** mantendo a versão de Windows completamente isolada.
+          Build dedicada para **Steam Deck (SteamOS / Proton)** mantendo a versão de Windows completamente isolada, agora com o **BepInEx 6 (IL2CPP win-x64) já embutido** para instalação **100% offline** em ~1 segundo!
 
           ### Como instalar no Steam Deck
           1. No **Modo Desktop**, baixe **`FarmTogether2Mod-SteamDeck-x86_64.AppImage`** abaixo.
           2. Na 1ª vez, clique com o botão direito (L2) → **Propriedades → Permissões → marcar "É executável"** e dê duplo clique.
-          3. Clique em **Instalar / Atualizar Mod** — o instalador detecta o jogo no SSD ou cartão microSD, baixa o **BepInEx 6 (IL2CPP)** automaticamente (se ainda não estiver instalado), instala o `UnlockHelper.dll` (`v1.7.1-steamdeck`) e **já copia o comando do Proton para a área de transferência**.
+          3. Clique em **Instalar / Atualizar Mod** — o instalador detecta o jogo no SSD ou cartão microSD, copia o **BepInEx 6 (IL2CPP)** embutido + **`UnlockHelper.dll` (`v1.7.1-steamdeck`)** sem precisar baixar nada na hora e **já copia o comando do Proton para a área de transferência**.
           4. Na **Steam** → *Farm Together 2* → **Propriedades → Geral → Opções de Inicialização**, cole:
              ```
              WINEDLLOVERRIDES="winhttp=n,b" %command%
              ```
           5. Volte para o **Modo Jogo** e abra o *Farm Together 2*!
 
-          ### Novidades específicas da build Steam Deck
+          ### Novidades desta versão
+          - **BepInEx 6 (IL2CPP win-x64) já embutido** no `.AppImage` (instalação 100% offline, instantânea e sem risco de falha de download no Steam Deck).
+          - Corrigido o fechamento abrupto no SteamOS (removido `pipefail` com `SIGPIPE` + log detalhado em `/tmp/ft2-mod-installer.log`).
           - Proteção segura (`WinKeyState`) nas leituras de teclado Win32 sob Wine/Proton.
           - Fontes e painéis IMGUI (`Overlay` e `Presets`) ampliados para melhor legibilidade na tela de 7" (`1280×800`).
           - Todos os 15 recursos + suporte completo a controle (`Start → Mods`, `LS+X`, `LS+Y`, `LS+B`, `LS+RB`, `LS+LB`, `RB`).
