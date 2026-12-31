@@ -91,5 +91,10 @@
     <EmbeddedResource Include="Assets\tab_unlocks.png" />
     <EmbeddedResource Include="Assets\tab_colors.png" />
     <EmbeddedResource Include="Assets\quest_zero_alert.png" />
+    <EmbeddedResource Include="Assets\action_copy.png" />
+    <EmbeddedResource Include="Assets\action_paste.png" />
+    <EmbeddedResource Include="Assets\action_presets.png" />
+    <EmbeddedResource Include="Assets\action_recycle.png" />
+    <EmbeddedResource Include="Assets\action_terraform.png" />
   </ItemGroup>
 </Project>

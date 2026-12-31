@@ -11,10 +11,20 @@ public static class CustomIcons
     private static Sprite _unlocksTabSprite;
     private static Sprite _colorsTabSprite;
     private static Sprite _questZeroAlertSprite;
+    private static Sprite _actionCopySprite;
+    private static Sprite _actionPasteSprite;
+    private static Sprite _actionPresetsSprite;
+    private static Sprite _actionRecycleSprite;
+    private static Sprite _actionTerraformSprite;
 
     public static Sprite UnlocksTabSprite => _unlocksTabSprite ??= LoadEmbeddedSprite("tab_unlocks.png");
     public static Sprite ColorsTabSprite => _colorsTabSprite ??= LoadEmbeddedSprite("tab_colors.png");
     public static Sprite QuestZeroAlertSprite => _questZeroAlertSprite ??= LoadEmbeddedSprite("quest_zero_alert.png");
+    public static Sprite ActionCopySprite => _actionCopySprite ??= LoadEmbeddedSprite("action_copy.png");
+    public static Sprite ActionPasteSprite => _actionPasteSprite ??= LoadEmbeddedSprite("action_paste.png");
+    public static Sprite ActionPresetsSprite => _actionPresetsSprite ??= LoadEmbeddedSprite("action_presets.png");
+    public static Sprite ActionRecycleSprite => _actionRecycleSprite ??= LoadEmbeddedSprite("action_recycle.png");
+    public static Sprite ActionTerraformSprite => _actionTerraformSprite ??= LoadEmbeddedSprite("action_terraform.png");
 
     private static Sprite LoadEmbeddedSprite(string fileName)
     {

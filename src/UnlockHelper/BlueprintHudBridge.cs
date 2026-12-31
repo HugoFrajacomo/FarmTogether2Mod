@@ -337,6 +337,7 @@ public static class BlueprintHudBridge
                     : ((eval == null || eval.IsRaise) ? "Elevar Área" : "Rebaixar Área");
 
                 SetPromptText(_actPaste, "Clique Esq.", GamepadHelper.GetTmpSprite(XboxBtn.A), applyLabel, pad);
+                SetPromptIcon(_actPaste, CustomIcons.ActionTerraformSprite);
                 SetPromptText(_actCancel, "ESC", GamepadHelper.GetTmpSprite(XboxBtn.B), "Cancelar Seleção", pad);
 
                 SetActiveSafe(_actCopy, false);
@@ -386,6 +387,7 @@ public static class BlueprintHudBridge
                 HideConflictingGameActions(wa);
 
                 SetPromptText(_actPaste, "Clique Esq.", GamepadHelper.GetTmpSprite(XboxBtn.A), "Colar", pad);
+                SetPromptIcon(_actPaste, CustomIcons.ActionPasteSprite);
                 SetPromptText(_actRotate, "R", GamepadHelper.GetTmpSprite(XboxBtn.X), "Girar 90°", pad);
                 SetPromptText(_actSave, "G", GamepadHelper.GetTmpSprite(XboxBtn.Y), "Salvar Preset", pad);
                 SetPromptText(_actCopy, "F6", GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.X), "Nova Cópia", pad);
@@ -411,6 +413,7 @@ public static class BlueprintHudBridge
                 if (hasSaved)
                 {
                     SetPromptText(_actPaste, "F7", GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.Y), "Colar Área", pad);
+                    SetPromptIcon(_actPaste, CustomIcons.ActionPasteSprite);
                     SetActiveSafe(_actPaste, true);
                 }
                 else
@@ -455,20 +458,87 @@ public static class BlueprintHudBridge
     {
         if (_actionsOwner == wa && _actCopy != null) return;
 
-        var template = wa.ExtraAction ?? wa.RotateAction ?? wa.CancelAction ?? wa.MoveAction;
-        if (template == null || template.transform == null || template.transform.parent == null) return;
+        var fallbackTemplate = wa.ExtraAction ?? wa.RotateAction ?? wa.CancelAction ?? wa.MoveAction;
+        if (fallbackTemplate == null || fallbackTemplate.transform == null || fallbackTemplate.transform.parent == null) return;
 
-        Transform parent = template.transform.parent;
+        Transform parent = fallbackTemplate.transform.parent;
 
-        _actCopy = GetOrClonePrompt(template, parent, ActCopyName);
-        _actPaste = GetOrClonePrompt(template, parent, ActPasteName);
-        _actRotate = GetOrClonePrompt(template, parent, ActRotateName);
-        _actSave = GetOrClonePrompt(template, parent, ActSaveName);
-        _actRecycle = GetOrClonePrompt(template, parent, ActRecycleName);
-        _actCancel = GetOrClonePrompt(template, parent, ActCancelName);
+        _actCopy = GetOrClonePrompt(fallbackTemplate, parent, ActCopyName);
+        _actPaste = GetOrClonePrompt(fallbackTemplate, parent, ActPasteName);
+        _actRotate = GetOrClonePrompt(wa.RotateAction ?? fallbackTemplate, parent, ActRotateName);
+        _actSave = GetOrClonePrompt(fallbackTemplate, parent, ActSaveName);
+        _actRecycle = GetOrClonePrompt(fallbackTemplate, parent, ActRecycleName);
+        _actCancel = GetOrClonePrompt(wa.CancelAction ?? fallbackTemplate, parent, ActCancelName);
+
+        // Apply contextual custom icons to our custom mod actions (Rotate and Cancel inherit FT2's native icons)
+        SetPromptIcon(_actCopy, CustomIcons.ActionCopySprite);
+        SetPromptIcon(_actPaste, CustomIcons.ActionPasteSprite);
+        SetPromptIcon(_actSave, CustomIcons.ActionPresetsSprite);
+        SetPromptIcon(_actRecycle, CustomIcons.ActionRecycleSprite);
 
         _actionsOwner = wa;
         _lastActionsStateHash = -1;
+    }
+
+    private static void SetPromptIcon(GameObject promptObj, Sprite iconSprite)
+    {
+        if (promptObj == null || iconSprite == null) return;
+        try
+        {
+            var imgs = promptObj.GetComponentsInChildren<Image>(true);
+            if (imgs == null || imgs.Length == 0) return;
+
+            var rootImg = promptObj.GetComponent<Image>();
+            Image target = null;
+
+            // 1. Prefer a child Image explicitly named with "Icon"
+            for (int i = 0; i < imgs.Length; i++)
+            {
+                var img = imgs[i];
+                if (img == null || img == rootImg) continue;
+                string n = img.gameObject.name ?? string.Empty;
+                if (n.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    target = img;
+                    break;
+                }
+            }
+
+            // 2. Fallback: pick the foreground child Image (skipping background/frame/border/shadow images)
+            if (target == null)
+            {
+                for (int i = imgs.Length - 1; i >= 0; i--)
+                {
+                    var img = imgs[i];
+                    if (img == null || img == rootImg) continue;
+                    string n = img.gameObject.name ?? string.Empty;
+                    if (n.IndexOf("bg", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        n.IndexOf("back", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        n.IndexOf("frame", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        n.IndexOf("border", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        n.IndexOf("shadow", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        continue;
+                    }
+                    target = img;
+                    break;
+                }
+            }
+
+            // 3. Final fallback: last child Image if any
+            if (target == null && imgs.Length > 1)
+            {
+                target = imgs[imgs.Length - 1];
+            }
+
+            if (target != null && target.sprite != iconSprite)
+            {
+                target.sprite = iconSprite;
+                target.preserveAspect = true;
+                target.color = Color.white;
+            }
+        }
+        catch { }
     }
 
     private static GameObject GetOrClonePrompt(GameObject template, Transform parent, string name)
