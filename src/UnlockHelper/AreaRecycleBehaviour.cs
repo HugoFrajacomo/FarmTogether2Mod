@@ -75,6 +75,7 @@ public class AreaRecycleBehaviour : MonoBehaviour
     private bool _f4WasDown;
     private bool _escWasDown;
     private float _blockPauseUntil;
+    private float _confirmReadyTime;
     private Il2CppSystem.Action<bool> _activeDialogCallback;
 
     private bool _pendingExecuteRecycle;
@@ -211,7 +212,16 @@ public class AreaRecycleBehaviour : MonoBehaviour
 
         bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen;
 
-        if (canAct && f4 && !_f4WasDown)
+        bool padRecycleChord = canAct && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.B);
+        bool padConfirmCornerB = canAct &&
+                                 _mode == RecycleMode.SelectingCornerB &&
+                                 Time.unscaledTime >= _confirmReadyTime &&
+                                 GamepadHelper.ConsumeSinglePress(XboxBtn.A, 0.28f);
+        bool padCancel = canAct &&
+                         _mode == RecycleMode.SelectingCornerB &&
+                         GamepadHelper.ConsumeSinglePress(XboxBtn.B, 0.28f);
+
+        if ((canAct && f4 && !_f4WasDown) || padRecycleChord || padConfirmCornerB)
         {
             if (_mode == RecycleMode.Idle)
             {
@@ -228,6 +238,7 @@ public class AreaRecycleBehaviour : MonoBehaviour
                     _lastTileId = _cornerA;
                     _hasLastTile = true;
                     _mode = RecycleMode.SelectingCornerB;
+                    _confirmReadyTime = Time.unscaledTime + 0.20f;
                     _lastEval = EvaluateRecycle(farm, _cornerA, _cornerA);
                     _renderer.RenderRecycleSelection(farm, _cornerA, _cornerA, _lastEval.RecyclableTileHashes);
                     BlueprintHudBridge.RequestHudRefresh();
@@ -251,7 +262,7 @@ public class AreaRecycleBehaviour : MonoBehaviour
                 }
             }
         }
-        else if (canAct && esc && !_escWasDown && _mode == RecycleMode.SelectingCornerB)
+        else if (((canAct && esc && !_escWasDown) || padCancel) && _mode == RecycleMode.SelectingCornerB)
         {
             _blockPauseUntil = Time.unscaledTime + 0.25f;
             CancelMode();
@@ -290,6 +301,7 @@ public class AreaRecycleBehaviour : MonoBehaviour
                 _activeDialogCallback = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(confirmed =>
                 {
                     _activeDialogCallback = null;
+                    GamepadHelper.SuppressVanillaFor(0.28f);
                     Plugin.Logger?.LogInfo($"AreaRecycle dialog callback: confirmed={confirmed}, items={capturedEval.RecyclableItemCount}");
                     if (confirmed)
                     {

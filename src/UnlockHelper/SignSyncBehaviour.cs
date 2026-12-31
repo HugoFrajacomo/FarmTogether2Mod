@@ -71,7 +71,8 @@ public class SignSyncBehaviour : MonoBehaviour
         }
 
         bool f5 = (GetAsyncKeyState(VK_F5) & 0x8000) != 0;
-        if (f5 && !_f5WasDown)
+        bool padReplicate = ActivePanel.Interactable && GamepadHelper.ConsumeSinglePress(XboxBtn.RB, 0.25f);
+        if ((f5 && !_f5WasDown) || padReplicate)
         {
             ReplicateToIdenticalSigns(ActivePanel);
         }
@@ -208,17 +209,20 @@ public class SignSyncBehaviour : MonoBehaviour
 
             bool showingConfirm = Time.unscaledTime < _buttonConfirmUntil;
             int count = CountIdenticalSigns(FarmData.CurrentFarm, panel.building.Definition.Hash);
+            bool pad = GamepadHelper.IsGamepad;
+            string rbSprite = pad ? GamepadHelper.GetTmpSprite(XboxBtn.RB) : null;
 
             if (tmps.Length == 1)
             {
+                string keyPrefix = pad ? rbSprite : "[F5]";
                 tmps[0].text = showingConfirm
-                    ? $"[F5] ✓ Aplicado ({_lastReplicatedCount})"
-                    : $"[F5] Replicar ({count})";
+                    ? $"{keyPrefix} ✓ Aplicado ({_lastReplicatedCount})"
+                    : $"{keyPrefix} Replicar ({count})";
             }
             else
             {
                 // If button separates key badge and label into 2 TMP texts
-                tmps[0].text = "F5";
+                tmps[0].text = pad ? rbSprite : "F5";
                 tmps[1].text = showingConfirm
                     ? $"✓ Aplicado ({_lastReplicatedCount})"
                     : $"Replicar ({count})";

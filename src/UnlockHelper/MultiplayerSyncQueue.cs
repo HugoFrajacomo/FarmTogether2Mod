@@ -210,6 +210,12 @@ public class MultiplayerSyncQueue : MonoBehaviour
             return;
         }
 
+        if (Application.isFocused && GamepadHelper.ConsumeSinglePress(XboxBtn.B, 0.30f))
+        {
+            CancelActiveJob(true);
+            return;
+        }
+
         if (Time.unscaledTime < _nextDrainTime) return;
 
         bool guests = HasRemotePlayers;
@@ -264,9 +270,10 @@ public class MultiplayerSyncQueue : MonoBehaviour
             {
                 _nextBannerUpdateTime = Time.unscaledTime + 0.15f;
                 int shownDone = Math.Min(_activeJob.ProcessedUnits, Math.Max(1, _activeJob.TotalUnits));
+                string cancelHint = GamepadHelper.IsGamepad ? "(B cancelar)" : "(ESC cancelar)";
                 string banner = _activeJob.TotalUnits > 0
-                    ? $"{_activeJob.Label}: {shownDone}/{_activeJob.TotalUnits} (online)..."
-                    : $"{_activeJob.Label}: {_activeJob.AppliedCount} (online)...";
+                    ? $"{_activeJob.Label}: {shownDone}/{_activeJob.TotalUnits} {cancelHint}..."
+                    : $"{_activeJob.Label}: {_activeJob.AppliedCount} {cancelHint}...";
                 BlueprintBehaviour.ShowExternalBanner(banner, 0.8f);
             }
         }

@@ -1,6 +1,6 @@
 # Farm Together 2 — Unlock Helper & Construction Suite Mod
 
-Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo para auxiliar na progressão de desbloqueios, rentabilidade, missões, construção rápida (Copiar/Colar, Presets salvos, alcance de Aspersores/Peões, Reciclar Área, Terreno em Área) e gerenciamento de placas de área.
+Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interface nativa do jogo — com **suporte completo a Teclado/Mouse e Controle Xbox** — para auxiliar na progressão de desbloqueios, rentabilidade, missões, construção rápida (Copiar/Colar, Presets salvos, alcance de Aspersores/Peões, Reciclar Área, Terreno em Área) e gerenciamento de placas de área.
 
 > 📖 **Quer o guia completo passo a passo?** Leia o [TUTORIAL.md](TUTORIAL.md).
 
@@ -59,31 +59,34 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Sempre que você seleciona a ferramenta nativa de terreno do jogo, o **Clique Esquerdo** marca **Ponto A → Ponto B** (até `35×35` tiles) com preview 3D colorido em tempo real (**verde** = Elevar, **laranja** = Rebaixar, **roxo** = Estilo de Borda, **vermelho** = Bloqueado).
   - Pressione **`Z`** ao vivo durante a seleção para alternar **Elevar ↔ Rebaixar**; no 2º clique toda a área sobe/desce `+1`/`-1` nível (em passadas ordenadas por altura) ou troca o estilo de rampa/parede. 1º `ESC` limpa só a seleção mantendo a ferramenta na mão; 2º `ESC` sai do modo terreno.
 
-### 4. Replicar Configuração em Placas de Área Idênticas (`F5`)
-- Adiciona o **botão nativo `[F5] Replicar (X)`** diretamente no rodapé do menu **Configurar Área** (ao lado de **Voltar | Copiar**) em todas as placas delimitadoras (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.).
+### 4. Replicar Configuração em Placas de Área Idênticas (`F5` / `RB`)
+- Adiciona o **botão nativo `[F5] Replicar (X)`** (ou **`[RB] Replicar (X)`** no controle Xbox) diretamente no rodapé do menu **Configurar Área** (ao lado de **Voltar | Copiar**) em todas as placas delimitadoras (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.).
 - Replica **Largura, Profundidade, Plantar #1–#4, Exigir replantio e Apenas plantas de missões** para **todas as placas idênticas** da fazenda, sem afetar placas de outros modelos.
+
+### 5. Suporte Completo a Controle Xbox (v1.7.0)
+- **Troca automática de ícones em tempo real:** ao usar o controle Xbox (ou voltar para teclado/mouse), o HUD (`WidgetActions`, `WidgetCurrentItem`), o menu **`Start → Mods`**, a aba **`Cores`**, as placas **`Configurar Área`**, a **Biblioteca de Presets** e o **Overlay Flutuante** alternam automaticamente para os **ícones nativos do controle Xbox** do jogo (`A`, `B`, `X`, `Y`, `LB`, `RB`, `LS`, `RS`, `D-Pad`).
+- **Sem conflito com os controles originais:** usa **`LS` (`L3` — clique no analógico esquerdo)** como modificador universal na fazenda (suprimindo ações conflitantes durante a combinação) e botões simples (`A`, `B`, `X`, `Y`) dentro de cada modo ativo.
+- **Navegação 100% no controle:** a Biblioteca de Presets (D-Pad/LS + `A`/`X`/`Y`/`LB`/`RB`/`B`), o menu `Start → Mods` (`LB`/`RB` para páginas), a aba `Cores` (`RS` ou `◄ RS ►`) e o Overlay Flutuante funcionam sem precisar tocar no mouse.
 
 ---
 
-## ⌨️ Atalhos no Jogo
+## ⌨️🎮 Atalhos no Jogo (Teclado/Mouse e Controle Xbox)
 
-| Tecla / Ação | Função |
-|---|---|
-| **`ESC → Mods`** | Abre o Mod Menu nativo paginado (15 chaves independentes em 2 páginas) |
-| **`V`** (na aba `Cores` da Loja) | Alterna entre as cores disponíveis na aba `Cores` |
-| **Clique Esq.** (no modo Terreno) | Marca Ponto A → Ponto B para elevar, rebaixar (`Z` alterna ao vivo) ou trocar estilo de borda em área |
-| **`F4`** (1ª / 2ª vez) | Seleciona Canto A → Canto B para **Reciclar Área** (preview vermelho + diálogo nativo com reembolso) |
-| **`F5`** (no menu da placa) | Replica a configuração atual para todas as placas idênticas na fazenda |
-| **`F6`** (1ª vez) | Marca o 1º canto da área a copiar (perímetro tracejado azul) |
-| **`F6`** (2ª vez) | Salva a área copiada (flash verde) e ativa o **Preview 3D** |
-| **Clique Esquerdo** | Confirma e cola os itens no local do Preview 3D |
-| **`R`** | Gira o blueprint em 90° no Preview 3D |
-| **`G`** (no Preview 3D) | Salva a área copiada atual como Preset permanente em disco |
-| **`F7`** | Reabre o preview da última área salva (ou cola) |
-| **`F10`** | Abre a biblioteca de Presets de Blueprints salvos em disco |
-| **`ESC`** | Sai do modo seleção / preview / reciclagem / presets (sem abrir pausa junto) |
-| **`F8`** | Mostra / oculta o overlay flutuante de desbloqueios |
-| **`F9`** | Minimiza / restaura o overlay flutuante |
+| Teclado / Mouse | Controle Xbox | Função |
+|---|---|---|
+| **`ESC → Mods`** | **`Menu (Start) → Mods`** (`LB`/`RB` páginas) | Abre o Mod Menu nativo paginado (15 chaves independentes em 2 páginas) |
+| **`V`** (na aba `Cores` da Loja) | **`RS` (`R3`)** ou **`◄ RS ►`** | Alterna entre as cores disponíveis na aba `Cores` |
+| **Clique Esq.** (no modo Terreno) | **`A`** (`RS` alterna Elevar/Rebaixar, **`B`** cancela) | Marca Ponto A → Ponto B para elevar, rebaixar ou trocar estilo de borda em área |
+| **`F4`** (1ª / 2ª vez) | **`LS + B`** (Canto A) → **`A`** (Confirmar) | Seleciona Canto A → Canto B para **Reciclar Área** (preview vermelho + diálogo nativo) |
+| **`F5`** (no menu da placa) | **`RB`** | Replica a configuração atual para todas as placas idênticas na fazenda |
+| **`F6`** (1ª / 2ª vez) | **`LS + X`** (Canto A) → **`A`** (Salvar) | Copia a área selecionada (perímetro azul → flash verde) e abre o **Preview 3D** |
+| **Clique Esquerdo** (Preview 3D) | **`A`** | Confirma e cola os itens no local do Preview 3D |
+| **`R`** (Preview 3D) | **`X`** | Gira o blueprint em 90° no Preview 3D |
+| **`G`** (Preview 3D) | **`Y`** | Salva a área copiada atual como Preset permanente em disco |
+| **`F7`** | **`LS + Y`** | Reabre o preview da última área salva (ou cola) |
+| **`F10`** | **`LS + RB`** (`D-Pad ↕`, `A`, `X`, `Y`, `LB`/`RB`, `B`) | Abre e navega pela biblioteca de Presets de Blueprints salvos em disco |
+| **`ESC`** | **`B`** | Sai do modo seleção / preview / reciclagem / presets (sem abrir pausa junto) |
+| **`F8`** / **`F9`** | **`LS + LB`** / **`LS + RS`** (`LS + ↕/↔/A` aberto) | Mostra/oculta, minimiza e navega pelo overlay flutuante de desbloqueios |
 
 ---
 
@@ -108,7 +111,7 @@ FarmTogether2Mod/
 ├── dist/
 │   └── BepInEx/
 │       ├── plugins/UnlockHelper/
-│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.6.0)
+│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.7.0)
 │       └── config/
 │           └── com.unlockhelper.ft2.cfg       # Configuração padrão
 └── src/

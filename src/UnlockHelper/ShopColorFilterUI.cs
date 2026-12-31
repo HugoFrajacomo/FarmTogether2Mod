@@ -52,6 +52,7 @@ public class ShopColorFilterUI : MonoBehaviour
     private static Sprite _roundedRectSprite;
 
     private bool _vWasDown;
+    private bool _lastGamepadState;
     private float _nextShopScanTime;
     private float _diagLogAtTime;
     private bool _diagPending;
@@ -136,6 +137,12 @@ public class ShopColorFilterUI : MonoBehaviour
             LogDiagnosticSnapshot();
         }
 
+        if (GamepadHelper.IsGamepad != _lastGamepadState)
+        {
+            _lastGamepadState = GamepadHelper.IsGamepad;
+            RefreshSwatchVisuals();
+        }
+
         if (!Application.isFocused || !_boundShop.interactable)
         {
             _vWasDown = false;
@@ -143,9 +150,16 @@ public class ShopColorFilterUI : MonoBehaviour
         }
 
         bool vDown = (GetAsyncKeyState(VK_V) & 0x8000) != 0;
-        if (vDown && !_vWasDown)
+        bool padNext = GamepadHelper.ConsumeSinglePress(XboxBtn.RS, 0.18f) || GamepadHelper.RStickRightRepeated;
+        bool padPrev = GamepadHelper.RStickLeftRepeated;
+
+        if ((vDown && !_vWasDown) || padNext)
         {
-            CycleNextColor(_boundShop);
+            CycleColorByStep(_boundShop, 1);
+        }
+        else if (padPrev)
+        {
+            CycleColorByStep(_boundShop, -1);
         }
         _vWasDown = vDown;
     }
@@ -223,10 +237,17 @@ public class ShopColorFilterUI : MonoBehaviour
     [HideFromIl2Cpp]
     private void CycleNextColor(ShopFarmScreen shop)
     {
+        CycleColorByStep(shop, 1);
+    }
+
+    [HideFromIl2Cpp]
+    private void CycleColorByStep(ShopFarmScreen shop, int direction)
+    {
         ColorVariantCatalog.EnsureRefreshed(FarmData.CurrentFarm);
 
+        int len = ColorVariantCatalog.Swatches.Length;
         int idx = 0;
-        for (int i = 0; i < ColorVariantCatalog.Swatches.Length; i++)
+        for (int i = 0; i < len; i++)
         {
             if (ColorVariantCatalog.Swatches[i].Filter == CurrentFilter)
             {
@@ -235,9 +256,11 @@ public class ShopColorFilterUI : MonoBehaviour
             }
         }
 
-        for (int step = 1; step <= ColorVariantCatalog.Swatches.Length; step++)
+        int dir = direction >= 0 ? 1 : -1;
+        for (int step = 1; step <= len; step++)
         {
-            var candidate = ColorVariantCatalog.Swatches[(idx + step) % ColorVariantCatalog.Swatches.Length].Filter;
+            int nextIdx = ((idx + step * dir) % len + len) % len;
+            var candidate = ColorVariantCatalog.Swatches[nextIdx].Filter;
             if (candidate == ShopColorFilter.All || ColorVariantCatalog.GetCountForFilter(candidate) > 0)
             {
                 SelectColor(shop, candidate);
@@ -651,15 +674,19 @@ public class ShopColorFilterUI : MonoBehaviour
 
         var activeInfo = ColorVariantCatalog.GetSwatchInfo(CurrentFilter);
         int activeCount = ColorVariantCatalog.GetCountForFilter(CurrentFilter);
+        bool pad = GamepadHelper.IsGamepad;
+        _lastGamepadState = pad;
 
         if (_statusLabel != null)
         {
-            _statusLabel.text = $"{activeInfo.Label} ({activeCount})";
+            _statusLabel.text = pad
+                ? $"{GamepadHelper.GetTmpSprite(XboxBtn.RS)} {activeInfo.Label} ({activeCount})"
+                : $"{activeInfo.Label} ({activeCount})";
         }
 
         if (_footerBtnObj != null)
         {
-            SetFooterButtonText(_footerBtnObj, "V", $"Cor: {activeInfo.Label}");
+            SetFooterButtonText(_footerBtnObj, "V", GamepadHelper.GetTmpSprite(XboxBtn.RS), $"Cor: {activeInfo.Label}", pad);
             RebuildParentLayout(_footerBtnObj.transform);
         }
     }
@@ -687,18 +714,20 @@ public class ShopColorFilterUI : MonoBehaviour
     }
 
     [HideFromIl2Cpp]
-    private static void SetFooterButtonText(GameObject btnObj, string keyLabel, string actionLabel)
+    private static void SetFooterButtonText(GameObject btnObj, string kbKeyLabel, string xboxSpriteTag, string actionLabel, bool isGamepad)
     {
         var tmps = btnObj.GetComponentsInChildren<TextMeshProUGUI>(true);
         if (tmps == null || tmps.Length == 0) return;
 
         if (tmps.Length == 1)
         {
-            tmps[0].text = $"[{keyLabel}] {actionLabel}";
+            tmps[0].text = isGamepad
+                ? $"{xboxSpriteTag} {actionLabel}"
+                : $"[{kbKeyLabel}] {actionLabel}";
         }
         else
         {
-            tmps[0].text = keyLabel;
+            tmps[0].text = isGamepad ? xboxSpriteTag : kbKeyLabel;
             tmps[1].text = actionLabel;
             for (int i = 2; i < tmps.Length; i++)
             {

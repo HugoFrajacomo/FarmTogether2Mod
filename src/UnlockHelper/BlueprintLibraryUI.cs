@@ -27,7 +27,9 @@ public class BlueprintLibraryUI : MonoBehaviour
 
     private bool _visible;
     private int _page;
+    private int _selectedRowOnPage;
     private float _blockPauseUntil;
+    private float _openInputCooldownUntil;
     private bool _acquiredBusy;
     private LocalPlayer _busyPlayer;
     private readonly List<BlueprintPresetSummary> _presets = new();
@@ -42,6 +44,8 @@ public class BlueprintLibraryUI : MonoBehaviour
     private Texture2D _texWoodInner;
     private Texture2D _texHeader;
     private Texture2D _texCard;
+    private Texture2D _texCardSelected;
+    private Texture2D _texCardSelectedBorder;
     private Texture2D _texBtnLoad;
     private Texture2D _texBtnLoadHover;
     private Texture2D _texBtnDel;
@@ -51,6 +55,8 @@ public class BlueprintLibraryUI : MonoBehaviour
     private GUIStyle _boxInner;
     private GUIStyle _boxHeader;
     private GUIStyle _boxCard;
+    private GUIStyle _boxCardSelected;
+    private GUIStyle _boxCardSelectedBorder;
     private GUIStyle _styleTitle;
     private GUIStyle _styleName;
     private GUIStyle _styleMeta;
@@ -95,15 +101,23 @@ public class BlueprintLibraryUI : MonoBehaviour
 
         var player = FindLocalPlayer();
         bool busy = player == null || !player.IsInFarm || player.IsBusy || ModMenuBehaviour.IsOpen;
+        bool padToggle = (_visible || !busy) && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.RB, 0.30f);
 
-        if (f10 && !_f10WasDown && (_visible || !busy))
+        if ((f10 && !_f10WasDown && (_visible || !busy)) || padToggle)
         {
             if (_visible) CloseInternal();
             else OpenInternal(player);
         }
-        else if (esc && !_escWasDown && _visible)
+        else if (_visible)
         {
-            CloseInternal();
+            if (esc && !_escWasDown)
+            {
+                CloseInternal();
+            }
+            else if (Time.unscaledTime >= _openInputCooldownUntil)
+            {
+                HandleGamepadLibraryInput();
+            }
         }
 
         _f10WasDown = f10;
@@ -180,6 +194,8 @@ public class BlueprintLibraryUI : MonoBehaviour
     {
         ReloadList();
         _page = 0;
+        _selectedRowOnPage = 0;
+        _openInputCooldownUntil = Time.unscaledTime + 0.18f;
         _visible = true;
 
         try
@@ -205,6 +221,7 @@ public class BlueprintLibraryUI : MonoBehaviour
         if (!_visible) return;
         _visible = false;
         _blockPauseUntil = Time.unscaledTime + 0.25f;
+        GamepadHelper.SuppressVanillaFor(0.28f);
 
         ApplyCursorVisible(false);
 
@@ -258,6 +275,93 @@ public class BlueprintLibraryUI : MonoBehaviour
         _presets.AddRange(BlueprintLibrary.ListPresets());
         int totalPages = Math.Max(1, (_presets.Count + ItemsPerPage - 1) / ItemsPerPage);
         if (_page >= totalPages) _page = totalPages - 1;
+        ClampSelectedRow();
+    }
+
+    [HideFromIl2Cpp]
+    private void ClampSelectedRow()
+    {
+        int start = _page * ItemsPerPage;
+        int pageCount = Math.Max(0, Math.Min(_presets.Count, start + ItemsPerPage) - start);
+        if (pageCount <= 0) _selectedRowOnPage = 0;
+        else _selectedRowOnPage = Math.Clamp(_selectedRowOnPage, 0, pageCount - 1);
+    }
+
+    [HideFromIl2Cpp]
+    private void HandleGamepadLibraryInput()
+    {
+        int totalPages = Math.Max(1, (_presets.Count + ItemsPerPage - 1) / ItemsPerPage);
+        int start = _page * ItemsPerPage;
+        int pageCount = Math.Max(0, Math.Min(_presets.Count, start + ItemsPerPage) - start);
+        ClampSelectedRow();
+
+        if (GamepadHelper.ConsumeSinglePress(XboxBtn.B, 0.30f))
+        {
+            CloseInternal();
+            return;
+        }
+
+        if (totalPages > 1 && GamepadHelper.ConsumeSinglePress(XboxBtn.LB, 0.18f) && _page > 0)
+        {
+            _page--;
+            _selectedRowOnPage = 0;
+            return;
+        }
+
+        if (totalPages > 1 && GamepadHelper.ConsumeSinglePress(XboxBtn.RB, 0.18f) && _page < totalPages - 1)
+        {
+            _page++;
+            _selectedRowOnPage = 0;
+            return;
+        }
+
+        if (pageCount > 1)
+        {
+            if (GamepadHelper.NavUpRepeated)
+            {
+                _selectedRowOnPage = (_selectedRowOnPage - 1 + pageCount) % pageCount;
+                return;
+            }
+            if (GamepadHelper.NavDownRepeated)
+            {
+                _selectedRowOnPage = (_selectedRowOnPage + 1) % pageCount;
+                return;
+            }
+        }
+
+        var currentBp = BlueprintBehaviour.ActiveBlueprint;
+        if (currentBp != null && GamepadHelper.ConsumeSinglePress(XboxBtn.Y, 0.28f))
+        {
+            CloseInternal();
+            PromptSaveCurrentBlueprint(currentBp);
+            return;
+        }
+
+        if (GamepadHelper.ConsumeSinglePress(XboxBtn.A, 0.30f))
+        {
+            if (pageCount > 0)
+            {
+                var p = _presets[start + _selectedRowOnPage];
+                var loaded = BlueprintLibrary.LoadPreset(p.FilePath);
+                if (loaded != null)
+                {
+                    CloseInternal();
+                    BlueprintBehaviour.LoadBlueprintIntoPreview(loaded, p.Name);
+                }
+            }
+            else if (currentBp != null)
+            {
+                CloseInternal();
+                PromptSaveCurrentBlueprint(currentBp);
+            }
+            return;
+        }
+
+        if (pageCount > 0 && GamepadHelper.ConsumeSinglePress(XboxBtn.X, 0.28f))
+        {
+            var p = _presets[start + _selectedRowOnPage];
+            ConfirmDeletePreset(p);
+        }
     }
 
     private void OnGUI()
@@ -308,11 +412,13 @@ public class BlueprintLibraryUI : MonoBehaviour
         }
 
         // Top action: Save currently copied blueprint if one exists
+        bool pad = GamepadHelper.IsGamepad;
         float cy = y + 46f;
         var currentBp = BlueprintBehaviour.ActiveBlueprint;
         if (currentBp != null)
         {
-            string saveBtnText = $"Salvar área copiada atual ({currentBp.Width}×{currentBp.Height} • {currentBp.TotalItemCount} itens)";
+            string savePrefix = pad ? $"{GamepadHelper.GetImguiBadge(XboxBtn.Y)} " : "";
+            string saveBtnText = $"{savePrefix}Salvar área copiada atual ({currentBp.Width}×{currentBp.Height} • {currentBp.TotalItemCount} itens)";
             if (GUI.Button(new Rect(x + 12f, cy, w - 24f, 28f), GUIContent.Temp(saveBtnText), _styleBtnLoad))
             {
                 CloseInternal();
@@ -324,27 +430,47 @@ public class BlueprintLibraryUI : MonoBehaviour
 
         if (_presets.Count == 0)
         {
+            string emptyHint = pad
+                ? $"Nenhum preset salvo ainda.\nCopie uma área com {GamepadHelper.GetImguiBadge(XboxBtn.LS)}+{GamepadHelper.GetImguiBadge(XboxBtn.X)} e aperte {GamepadHelper.GetImguiBadge(XboxBtn.Y)} no Preview para salvar!"
+                : "Nenhum preset salvo ainda.\nCopie uma área com F6 e pressione G no Preview para salvar!";
             GUI.Label(new Rect(x + 20f, y + 170f, w - 40f, 54f),
-                GUIContent.Temp("Nenhum preset salvo ainda.\nCopie uma área com F6 e pressione G no Preview para salvar!"),
+                GUIContent.Temp(emptyHint),
                 _styleEmpty);
         }
         else
         {
             int start = _page * ItemsPerPage;
             int end = Math.Min(_presets.Count, start + ItemsPerPage);
+            ClampSelectedRow();
 
             for (int i = start; i < end; i++)
             {
                 var p = _presets[i];
+                bool isFocused = pad && (i - start) == _selectedRowOnPage;
                 Rect row = new Rect(x + 12f, cy, w - 24f, 40f);
-                GUI.Box(row, GUIContent.none, _boxCard);
 
-                GUI.Label(new Rect(row.x + 10f, row.y + 3f, row.width - 176f, 18f),
+                if (isFocused)
+                {
+                    GUI.Box(new Rect(row.x - 2f, row.y - 2f, row.width + 4f, row.height + 4f), GUIContent.none, _boxCardSelectedBorder);
+                    GUI.Box(row, GUIContent.none, _boxCardSelected);
+                }
+                else
+                {
+                    GUI.Box(row, GUIContent.none, _boxCard);
+                }
+
+                float btnsWidth = pad ? 194f : 164f;
+                GUI.Label(new Rect(row.x + 10f, row.y + 3f, row.width - btnsWidth - 12f, 18f),
                     GUIContent.Temp(p.Name), _styleName);
-                GUI.Label(new Rect(row.x + 10f, row.y + 20f, row.width - 176f, 16f),
+                GUI.Label(new Rect(row.x + 10f, row.y + 20f, row.width - btnsWidth - 12f, 16f),
                     GUIContent.Temp($"{p.Width} × {p.Height}  •  {p.ItemCount} itens"), _styleMeta);
 
-                if (GUI.Button(new Rect(row.x + row.width - 160f, row.y + 7f, 82f, 26f), GUIContent.Temp("Carregar"), _styleBtnLoad))
+                string loadText = (pad && isFocused) ? $"{GamepadHelper.GetImguiBadge(XboxBtn.A)} Carregar" : "Carregar";
+                string delText = (pad && isFocused) ? $"{GamepadHelper.GetImguiBadge(XboxBtn.X)} Excluir" : "Excluir";
+                float loadW = pad ? 98f : 82f;
+                float delW = pad ? 82f : 64f;
+
+                if (GUI.Button(new Rect(row.x + row.width - (loadW + delW + 14f), row.y + 7f, loadW, 26f), GUIContent.Temp(loadText), _styleBtnLoad))
                 {
                     var loaded = BlueprintLibrary.LoadPreset(p.FilePath);
                     if (loaded != null)
@@ -355,7 +481,7 @@ public class BlueprintLibraryUI : MonoBehaviour
                     }
                 }
 
-                if (GUI.Button(new Rect(row.x + row.width - 72f, row.y + 7f, 64f, 26f), GUIContent.Temp("Excluir"), _styleBtnDel))
+                if (GUI.Button(new Rect(row.x + row.width - (delW + 8f), row.y + 7f, delW, 26f), GUIContent.Temp(delText), _styleBtnDel))
                 {
                     ConfirmDeletePreset(p);
                     return;
@@ -369,17 +495,22 @@ public class BlueprintLibraryUI : MonoBehaviour
         float navY = y + h - 38f;
         if (totalPages > 1)
         {
-            if (GUI.Button(new Rect(x + 12f, navY, 100f, 26f), GUIContent.Temp("◀ Anterior"), _styleBtnNeutral) && _page > 0)
+            string prevText = pad ? $"{GamepadHelper.GetImguiBadge(XboxBtn.LB)} ◀ Ant." : "◀ Anterior";
+            string nextText = pad ? $"Próx. ▶ {GamepadHelper.GetImguiBadge(XboxBtn.RB)}" : "Próxima ▶";
+            if (GUI.Button(new Rect(x + 12f, navY, 114f, 26f), GUIContent.Temp(prevText), _styleBtnNeutral) && _page > 0)
             {
                 _page--;
+                _selectedRowOnPage = 0;
             }
-            if (GUI.Button(new Rect(x + w - 112f, navY, 100f, 26f), GUIContent.Temp("Próxima ▶"), _styleBtnNeutral) && _page < totalPages - 1)
+            if (GUI.Button(new Rect(x + w - 126f, navY, 114f, 26f), GUIContent.Temp(nextText), _styleBtnNeutral) && _page < totalPages - 1)
             {
                 _page++;
+                _selectedRowOnPage = 0;
             }
         }
 
-        if (GUI.Button(new Rect(x + (w - 130f) * 0.5f, navY, 130f, 26f), GUIContent.Temp("Fechar (ESC)"), _styleBtnNeutral))
+        string closeText = pad ? $"{GamepadHelper.GetImguiBadge(XboxBtn.B)} Fechar" : "Fechar (ESC)";
+        if (GUI.Button(new Rect(x + (w - 136f) * 0.5f, navY, 136f, 26f), GUIContent.Temp(closeText), _styleBtnNeutral))
         {
             CloseInternal();
         }
@@ -439,6 +570,8 @@ public class BlueprintLibraryUI : MonoBehaviour
         _texWoodInner = MakeTex(new Color(0.54f, 0.33f, 0.17f, 0.96f));
         _texHeader = MakeTex(new Color(0.42f, 0.24f, 0.12f, 0.98f));
         _texCard = MakeTex(new Color(0.95f, 0.89f, 0.74f, 0.97f));
+        _texCardSelected = MakeTex(new Color(1.00f, 0.96f, 0.84f, 1.00f));
+        _texCardSelectedBorder = MakeTex(new Color(1.00f, 0.84f, 0.24f, 1.00f));
         _texBtnLoad = MakeTex(new Color(0.20f, 0.56f, 0.28f, 0.98f));
         _texBtnLoadHover = MakeTex(new Color(0.26f, 0.66f, 0.34f, 1.0f));
         _texBtnDel = MakeTex(new Color(0.72f, 0.22f, 0.18f, 0.96f));
@@ -448,6 +581,8 @@ public class BlueprintLibraryUI : MonoBehaviour
         _boxInner = MakeBox(_texWoodInner);
         _boxHeader = MakeBox(_texHeader);
         _boxCard = MakeBox(_texCard);
+        _boxCardSelected = MakeBox(_texCardSelected);
+        _boxCardSelectedBorder = MakeBox(_texCardSelectedBorder);
 
         _styleTitle = new GUIStyle(GUI.skin.label)
         {
@@ -477,7 +612,8 @@ public class BlueprintLibraryUI : MonoBehaviour
             fontSize = 13,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
-            wordWrap = true
+            wordWrap = true,
+            richText = true
         };
         _styleEmpty.normal.textColor = new Color(0.98f, 0.92f, 0.80f);
 
@@ -496,7 +632,8 @@ public class BlueprintLibraryUI : MonoBehaviour
             fontSize = 11,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
-            padding = new RectOffset(4, 4, 2, 2)
+            padding = new RectOffset(4, 4, 2, 2),
+            richText = true
         };
         s.normal.background = normal;
         s.hover.background = hover;

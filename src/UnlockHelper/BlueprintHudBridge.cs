@@ -170,6 +170,10 @@ public static class BlueprintHudBridge
 
             if (showTerraform)
             {
+                bool pad = GamepadHelper.IsGamepad;
+                string actPrimary = pad ? GamepadHelper.GetTmpSprite(XboxBtn.A) : "Clique Esq.";
+                string actToggle = pad ? GamepadHelper.GetTmpSprite(XboxBtn.RS) : "Z";
+
                 var (sw, sh) = AreaTerraformBehaviour.GetSelectionDimensions();
                 var eval = AreaTerraformBehaviour.LastEval;
                 if (eval != null)
@@ -189,8 +193,8 @@ public static class BlueprintHudBridge
 
                     widget.ActionEnabled = true;
                     string hint = eval.Mode == Logic.TerraformModes.Side
-                        ? "Clique Esq. no Canto B para aplicar"
-                        : "Clique Esq. para aplicar • Z alterna";
+                        ? $"{actPrimary} no Canto B para aplicar"
+                        : $"{actPrimary} aplicar  •  {actToggle} alterna";
                     SetTmp(widget.ActionLabel, hint);
                 }
                 else
@@ -199,11 +203,12 @@ public static class BlueprintHudBridge
                     widget.InfoEnabled = true;
                     SetTmp(widget.InfoLabel, $"{sw * sh} tiles selecionados");
                     widget.ActionEnabled = true;
-                    SetTmp(widget.ActionLabel, "Clique Esq. no Canto B para aplicar");
+                    SetTmp(widget.ActionLabel, $"{actPrimary} no Canto B para aplicar");
                 }
             }
             else if (showRecycle)
             {
+                bool pad = GamepadHelper.IsGamepad;
                 var (sw, sh) = AreaRecycleBehaviour.GetSelectionDimensions();
                 var eval = AreaRecycleBehaviour.LastEval;
                 SetTmp(widget.NameLabel, $"<color=#B71C1C>Reciclar Área</color> ({sw} × {sh})");
@@ -223,11 +228,14 @@ public static class BlueprintHudBridge
                 {
                     SetTmp(widget.InfoLabel, $"{sw * sh} tiles selecionados");
                     widget.ActionEnabled = true;
-                    SetTmp(widget.ActionLabel, "Ande até o outro canto e aperte F4");
+                    SetTmp(widget.ActionLabel, pad
+                        ? $"Canto B: {GamepadHelper.GetTmpSprite(XboxBtn.A)} Confirmar  •  {GamepadHelper.GetTmpSprite(XboxBtn.B)} Cancelar"
+                        : "Ande até o outro canto e aperte F4");
                 }
             }
             else if (BlueprintBehaviour.IsSelectingMode)
             {
+                bool pad = GamepadHelper.IsGamepad;
                 var (sw, sh) = BlueprintBehaviour.GetSelectionDimensions();
                 SetTmp(widget.NameLabel, $"Copiar Área ({sw} × {sh})");
 
@@ -235,7 +243,9 @@ public static class BlueprintHudBridge
                 SetTmp(widget.InfoLabel, $"{sw * sh} tiles selecionados");
 
                 widget.ActionEnabled = true;
-                SetTmp(widget.ActionLabel, "Ande até o outro canto e aperte F6");
+                SetTmp(widget.ActionLabel, pad
+                    ? $"Canto B: {GamepadHelper.GetTmpSprite(XboxBtn.A)} Salvar  •  {GamepadHelper.GetTmpSprite(XboxBtn.B)} Cancelar"
+                    : "Ande até o outro canto e aperte F6");
             }
             else if (BlueprintBehaviour.IsInPastePreview)
             {
@@ -308,11 +318,14 @@ public static class BlueprintHudBridge
                 return;
             }
 
+            bool pad = GamepadHelper.IsGamepad;
+            int padBit = pad ? 1000 : 0;
+
             if (terraformEnabled && AreaTerraformBehaviour.IsSelecting)
             {
                 HideConflictingGameActions(wa);
 
-                // Keep FT2's native [Z] Raise/Lower prompt visible in Height mode!
+                // Keep FT2's native [Z] / [RS] Raise/Lower prompt visible in Height mode!
                 var eval = AreaTerraformBehaviour.LastEval;
                 if (eval == null || eval.Mode == Logic.TerraformModes.Height)
                 {
@@ -323,8 +336,8 @@ public static class BlueprintHudBridge
                     ? "Aplicar Borda"
                     : ((eval == null || eval.IsRaise) ? "Elevar Área" : "Rebaixar Área");
 
-                SetPromptText(_actPaste, "Clique Esq.", applyLabel);
-                SetPromptText(_actCancel, "ESC", "Cancelar Seleção");
+                SetPromptText(_actPaste, "Clique Esq.", GamepadHelper.GetTmpSprite(XboxBtn.A), applyLabel, pad);
+                SetPromptText(_actCancel, "ESC", GamepadHelper.GetTmpSprite(XboxBtn.B), "Cancelar Seleção", pad);
 
                 SetActiveSafe(_actCopy, false);
                 SetActiveSafe(_actPaste, true);
@@ -333,15 +346,15 @@ public static class BlueprintHudBridge
                 SetActiveSafe(_actRecycle, false);
                 SetActiveSafe(_actCancel, true);
 
-                int tfHash = 40 + (eval == null ? 0 : (eval.Mode == Logic.TerraformModes.Side ? 3 : (eval.IsRaise ? 1 : 2)));
+                int tfHash = padBit + 40 + (eval == null ? 0 : (eval.Mode == Logic.TerraformModes.Side ? 3 : (eval.IsRaise ? 1 : 2)));
                 RebuildIfStateChanged(wa, tfHash);
             }
             else if (recycleEnabled && AreaRecycleBehaviour.IsActive)
             {
                 HideConflictingGameActions(wa);
 
-                SetPromptText(_actRecycle, "F4", "Confirmar Reciclagem");
-                SetPromptText(_actCancel, "ESC", "Cancelar");
+                SetPromptText(_actRecycle, "F4", GamepadHelper.GetTmpSprite(XboxBtn.A), "Confirmar Reciclagem", pad);
+                SetPromptText(_actCancel, "ESC", GamepadHelper.GetTmpSprite(XboxBtn.B), "Cancelar", pad);
 
                 SetActiveSafe(_actCopy, false);
                 SetActiveSafe(_actPaste, false);
@@ -350,14 +363,14 @@ public static class BlueprintHudBridge
                 SetActiveSafe(_actRecycle, AreaRecycleBehaviour.IsSelecting);
                 SetActiveSafe(_actCancel, true);
 
-                RebuildIfStateChanged(wa, AreaRecycleBehaviour.IsSelecting ? 30 : 31);
+                RebuildIfStateChanged(wa, padBit + (AreaRecycleBehaviour.IsSelecting ? 30 : 31));
             }
             else if (copyEnabled && BlueprintBehaviour.IsSelectingMode)
             {
                 HideConflictingGameActions(wa);
 
-                SetPromptText(_actCopy, "F6", "Salvar Área");
-                SetPromptText(_actCancel, "ESC", "Cancelar");
+                SetPromptText(_actCopy, "F6", GamepadHelper.GetTmpSprite(XboxBtn.A), "Salvar Área", pad);
+                SetPromptText(_actCancel, "ESC", GamepadHelper.GetTmpSprite(XboxBtn.B), "Cancelar", pad);
 
                 SetActiveSafe(_actCopy, true);
                 SetActiveSafe(_actPaste, false);
@@ -366,17 +379,17 @@ public static class BlueprintHudBridge
                 SetActiveSafe(_actRecycle, false);
                 SetActiveSafe(_actCancel, true);
 
-                RebuildIfStateChanged(wa, 10);
+                RebuildIfStateChanged(wa, padBit + 10);
             }
             else if (copyEnabled && BlueprintBehaviour.IsInPastePreview)
             {
                 HideConflictingGameActions(wa);
 
-                SetPromptText(_actPaste, "Clique Esq.", "Colar");
-                SetPromptText(_actRotate, "R", "Girar 90°");
-                SetPromptText(_actSave, "G", "Salvar Preset");
-                SetPromptText(_actCopy, "F6", "Nova Cópia");
-                SetPromptText(_actCancel, "ESC", "Cancelar");
+                SetPromptText(_actPaste, "Clique Esq.", GamepadHelper.GetTmpSprite(XboxBtn.A), "Colar", pad);
+                SetPromptText(_actRotate, "R", GamepadHelper.GetTmpSprite(XboxBtn.X), "Girar 90°", pad);
+                SetPromptText(_actSave, "G", GamepadHelper.GetTmpSprite(XboxBtn.Y), "Salvar Preset", pad);
+                SetPromptText(_actCopy, "F6", GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.X), "Nova Cópia", pad);
+                SetPromptText(_actCancel, "ESC", GamepadHelper.GetTmpSprite(XboxBtn.B), "Cancelar", pad);
 
                 SetActiveSafe(_actPaste, true);
                 SetActiveSafe(_actRotate, true);
@@ -385,19 +398,19 @@ public static class BlueprintHudBridge
                 SetActiveSafe(_actRecycle, false);
                 SetActiveSafe(_actCancel, true);
 
-                RebuildIfStateChanged(wa, presetsEnabled ? 21 : 20);
+                RebuildIfStateChanged(wa, padBit + (presetsEnabled ? 21 : 20));
             }
             else
             {
                 // Idle on farm: keep all normal game actions intact and append enabled construction tools
                 bool hasSaved = copyEnabled && BlueprintBehaviour.HasSavedBlueprint;
 
-                SetPromptText(_actCopy, "F6", "Copiar Área");
+                SetPromptText(_actCopy, "F6", GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.X), "Copiar Área", pad);
                 SetActiveSafe(_actCopy, copyEnabled);
 
                 if (hasSaved)
                 {
-                    SetPromptText(_actPaste, "F7", "Colar Área");
+                    SetPromptText(_actPaste, "F7", GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.Y), "Colar Área", pad);
                     SetActiveSafe(_actPaste, true);
                 }
                 else
@@ -407,7 +420,7 @@ public static class BlueprintHudBridge
 
                 if (presetsEnabled)
                 {
-                    SetPromptText(_actSave, "F10", "Presets");
+                    SetPromptText(_actSave, "F10", GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.RB), "Presets", pad);
                     SetActiveSafe(_actSave, true);
                 }
                 else
@@ -417,7 +430,7 @@ public static class BlueprintHudBridge
 
                 if (recycleEnabled)
                 {
-                    SetPromptText(_actRecycle, "F4", "Reciclar Área");
+                    SetPromptText(_actRecycle, "F4", GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.B), "Reciclar Área", pad);
                     SetActiveSafe(_actRecycle, true);
                 }
                 else
@@ -428,7 +441,7 @@ public static class BlueprintHudBridge
                 SetActiveSafe(_actRotate, false);
                 SetActiveSafe(_actCancel, false);
 
-                int idleHash = 100 + (copyEnabled ? 1 : 0) + (hasSaved ? 2 : 0) + (presetsEnabled ? 4 : 0) + (recycleEnabled ? 8 : 0);
+                int idleHash = padBit + 100 + (copyEnabled ? 1 : 0) + (hasSaved ? 2 : 0) + (presetsEnabled ? 4 : 0) + (recycleEnabled ? 8 : 0);
                 RebuildIfStateChanged(wa, idleHash);
             }
         }
@@ -503,7 +516,7 @@ public static class BlueprintHudBridge
         catch { }
     }
 
-    private static void SetPromptText(GameObject promptObj, string keyLabel, string actionLabel)
+    private static void SetPromptText(GameObject promptObj, string kbKeyLabel, string xboxSpriteTag, string actionLabel, bool isGamepad)
     {
         if (promptObj == null) return;
         var tmps = promptObj.GetComponentsInChildren<TextMeshProUGUI>(true);
@@ -511,11 +524,13 @@ public static class BlueprintHudBridge
 
         if (tmps.Length == 1)
         {
-            tmps[0].text = $"<b>[{keyLabel}]</b> {actionLabel}";
+            tmps[0].text = isGamepad
+                ? $"{xboxSpriteTag}\n{actionLabel}"
+                : $"<b>[{kbKeyLabel}]</b>\n{actionLabel}";
         }
         else
         {
-            tmps[0].text = keyLabel;
+            tmps[0].text = isGamepad ? xboxSpriteTag : kbKeyLabel;
             tmps[1].text = actionLabel;
             for (int i = 2; i < tmps.Length; i++)
             {

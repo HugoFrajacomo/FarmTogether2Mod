@@ -302,44 +302,68 @@ public class BlueprintBehaviour : MonoBehaviour
 
         bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen;
 
-        if (canAct && f6 && !_f6WasDown)
+        bool padCopyChord = canAct && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.X);
+        bool padPasteChord = canAct && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.Y);
+
+        bool padConfirmSelection = canAct && _mode == BuilderMode.SelectingCornerB &&
+                                   Time.unscaledTime >= _pasteReadyTime &&
+                                   GamepadHelper.ConsumeSinglePress(XboxBtn.A, 0.28f);
+
+        bool padPasteClick = canAct && _mode == BuilderMode.PastePreview &&
+                             _blueprint != null &&
+                             Time.unscaledTime >= _pasteReadyTime &&
+                             GamepadHelper.ConsumeSinglePress(XboxBtn.A, 0.25f);
+
+        bool padRotate = canAct && _mode == BuilderMode.PastePreview &&
+                         GamepadHelper.ConsumeSinglePress(XboxBtn.X, 0.20f);
+
+        bool padSavePreset = canAct && _mode == BuilderMode.PastePreview &&
+                             _blueprint != null &&
+                             (Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value) &&
+                             GamepadHelper.ConsumeSinglePress(XboxBtn.Y, 0.28f);
+
+        bool padCancel = canAct && _mode != BuilderMode.Idle &&
+                         GamepadHelper.ConsumeSinglePress(XboxBtn.B, 0.28f);
+
+        if ((canAct && f6 && !_f6WasDown) || padCopyChord || padConfirmSelection)
         {
             AreaRecycleBehaviour.CancelFromExternal();
             AreaTerraformBehaviour.CancelFromExternal();
             OnPressF6(farm, player);
         }
-        if (canAct && f7 && !_f7WasDown)
+        else if ((canAct && f7 && !_f7WasDown) || padPasteChord)
         {
             AreaRecycleBehaviour.CancelFromExternal();
             AreaTerraformBehaviour.CancelFromExternal();
             OnPressF7(farm, player);
         }
-        if (canAct && g && !_gWasDown &&
-            _mode == BuilderMode.PastePreview &&
-            _blueprint != null &&
-            (Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value))
+        else if (((canAct && g && !_gWasDown) || padSavePreset) &&
+                 _mode == BuilderMode.PastePreview &&
+                 _blueprint != null &&
+                 (Plugin.EnableBlueprintPresets == null || Plugin.EnableBlueprintPresets.Value))
         {
             BlueprintLibraryUI.PromptSaveCurrentBlueprint(_blueprint);
         }
-        if (canAct && r && !_rWasDown && _mode == BuilderMode.PastePreview)
+        else if (((canAct && r && !_rWasDown) || padRotate) && _mode == BuilderMode.PastePreview)
         {
             _rotation = (_rotation + 1) % 4;
             ForcePreviewRefresh();
             BlueprintHudBridge.RequestHudRefresh();
         }
-        if (canAct && esc && !_escWasDown && _mode != BuilderMode.Idle)
+        else if (((canAct && esc && !_escWasDown) || padCancel) && _mode != BuilderMode.Idle)
         {
             _blockPauseUntil = Time.unscaledTime + 0.25f;
             CancelMode();
             ShowNativeBanner("Modo Copiar/Colar fechado", 2.0f);
         }
-        if (canAct &&
-            lmb &&
-            !_lmbWasDown &&
-            _mode == BuilderMode.PastePreview &&
-            _blueprint != null &&
-            Time.unscaledTime >= _pasteReadyTime &&
-            !OverlayBehaviour.IsMouseInsideOverlay())
+        else if (padPasteClick ||
+                 (canAct &&
+                  lmb &&
+                  !_lmbWasDown &&
+                  _mode == BuilderMode.PastePreview &&
+                  _blueprint != null &&
+                  Time.unscaledTime >= _pasteReadyTime &&
+                  !OverlayBehaviour.IsMouseInsideOverlay()))
         {
             ExecutePasteNow(farm, player);
         }
@@ -384,6 +408,7 @@ public class BlueprintBehaviour : MonoBehaviour
         {
             _cornerA = player.CurrentTileId;
             _mode = BuilderMode.SelectingCornerB;
+            _pasteReadyTime = Time.unscaledTime + 0.20f;
             _lastTileId = _cornerA;
             _hasLastTile = true;
             _bannerConfirmMessage = null;
@@ -415,7 +440,11 @@ public class BlueprintBehaviour : MonoBehaviour
         }
         else
         {
-            ShowNativeBanner("Nenhuma área copiada — aperte F6 para copiar", 2.5f);
+            ShowNativeBanner(
+                GamepadHelper.IsGamepad
+                    ? "Nenhuma área copiada — use LS + X para copiar"
+                    : "Nenhuma área copiada — aperte F6 para copiar",
+                2.5f);
         }
     }
 

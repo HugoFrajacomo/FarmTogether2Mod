@@ -596,12 +596,13 @@ public static class ShopBadgePatch
         if (!isAutoTractor)
         {
             bool blockCopyPaste = (Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value) &&
-                                  BlueprintBehaviour.IsInPastePreview;
+                                  BlueprintBehaviour.IsActiveMode;
             bool blockRecycle = (Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value) &&
                                 AreaRecycleBehaviour.IsActive;
             bool blockLibrary = BlueprintLibraryUI.IsOpen;
+            bool blockPadChord = GamepadHelper.IsSuppressingVanillaInput;
 
-            if (blockCopyPaste || blockRecycle || blockLibrary)
+            if (blockCopyPaste || blockRecycle || blockLibrary || blockPadChord)
             {
                 __result = false;
                 return false;
@@ -642,6 +643,103 @@ public static class ShopBadgePatch
         {
             return false;
         }
+        return true;
+    }
+
+    // 9d. Prevent vanilla Xbox controller farm binds (Shop=Y, Recycle=X, Cancel=B, Inventory=LB, Camera=RB, MoveItem=RS, Emotes=DPad)
+    //     from firing while holding the LS (L3) mod chord modifier or while using single-button controls in Copy/Paste/Recycle modes
+    private static bool ShouldSuppressPlayerInputAction(bool allowDuringActiveTool = false)
+    {
+        if (GamepadHelper.IsSuppressingVanillaInput || BlueprintLibraryUI.IsOpen)
+        {
+            return true;
+        }
+
+        if (!allowDuringActiveTool)
+        {
+            bool copyActive = (Plugin.EnableAreaCopyPaste == null || Plugin.EnableAreaCopyPaste.Value) &&
+                              BlueprintBehaviour.IsActiveMode;
+            bool recycleSelecting = (Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value) &&
+                                    AreaRecycleBehaviour.IsSelecting;
+            if (copyActive || recycleSelecting)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.Recycle), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_Recycle_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction()) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.Shop), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_Shop_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction()) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.Cancel), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_Cancel_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction() || MultiplayerSyncQueue.ShouldBlockPause) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.CancelPressed), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_CancelPressed_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction() || MultiplayerSyncQueue.ShouldBlockPause) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.MoveItem), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_MoveItem_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction()) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.InventoryPressed), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_InventoryPressed_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction(allowDuringActiveTool: true)) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.InventoryReleased), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_InventoryReleased_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction(allowDuringActiveTool: true)) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.Camera), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_Camera_Prefix(ref bool __result)
+    {
+        // Keep RB camera switching working normally during Copy/Paste/Recycle, suppress only during LS+RB chord
+        if (ShouldSuppressPlayerInputAction(allowDuringActiveTool: true)) { __result = false; return false; }
+        return true;
+    }
+
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.Gesture))]
+    [HarmonyPrefix]
+    public static bool PlayerInput_Gesture_Prefix(ref bool __result)
+    {
+        if (ShouldSuppressPlayerInputAction(allowDuringActiveTool: true)) { __result = false; return false; }
         return true;
     }
 

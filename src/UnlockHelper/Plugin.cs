@@ -12,7 +12,7 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.unlockhelper.ft2";
     public const string PluginName = "Farm Together 2 Unlock Helper";
-    public const string PluginVersion = "1.6.0";
+    public const string PluginVersion = "1.7.0";
 
     internal static Plugin Instance;
     internal static ManualLogSource Logger;
@@ -154,6 +154,7 @@ public class Plugin : BasePlugin
             true,
             "Mostrar inicialmente apenas itens que você já desbloqueou para plantar.");
 
+        AddComponent<GamepadHelper>();
         AddComponent<MultiplayerSyncQueue>();
         AddComponent<OverlayBehaviour>();
         AddComponent<BlueprintBehaviour>();

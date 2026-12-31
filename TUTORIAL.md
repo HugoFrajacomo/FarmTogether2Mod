@@ -131,11 +131,24 @@ Funciona automaticamente ao selecionar qualquer ferramenta de terreno na loja (E
 3. Dê o **2º Clique Esquerdo** para aplicar `+1`/`-1` nível ou a troca de rampa/parede em toda a área selecionada (para ajustar apenas 1 tile, basta dar 2 cliques no mesmo tile).
 4. Pressione **`ESC`** 1 vez para cancelar apenas a seleção atual mantendo a ferramenta na mão, ou 2 vezes para sair do modo terreno.
 
-### 8. Replicar Configuração em Placas de Área Idênticas (`F5`)
+### 8. Replicar Configuração em Placas de Área Idênticas (`F5` / `RB`)
 Funciona com todas as placas delimitadoras de plantio (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.):
 1. Abra o menu **Configurar Área** em uma placa e ajuste **Largura**, **Profundidade**, **Plantar #1–#4**, **Exigir replantio** e **Apenas plantas de missões**.
-2. Clique no botão **`[F5] Replicar (X)`** no rodapé do menu (ao lado de **Voltar | Copiar**) ou pressione **`F5`**.
+2. Clique no botão **`[F5] Replicar (X)`** no rodapé do menu (ao lado de **Voltar | Copiar**), pressione **`F5`** no teclado ou **`RB`** no controle Xbox.
 3. A configuração será enviada automaticamente para **todas as placas exatamente iguais** na fazenda (por exemplo, de *Placa Zen com Luz* para todas as outras *Placas Zen com Luz*, sem alterar nenhuma *Placa Assustadora com Luz* ou outro modelo).
+
+### 9. Usando com Controle Xbox
+Todos os mods funcionam nativamente no controle Xbox, trocando automaticamente os ícones da interface para os botões oficiais do Xbox assim que você usa o controle:
+- **Na fazenda (modificador `LS` = clique no analógico esquerdo / L3):**
+  - **`LS + X`**: iniciar **Copiar Área** (depois **`A`** confirma o Canto B e **`B`** cancela).
+  - **`LS + Y`**: abrir Preview / **Colar última área**.
+  - **`LS + RB`**: abrir a **Biblioteca de Presets** (`D-Pad/LS ↕` navega, **`A`** Carrega, **`X`** Exclui, **`Y`** Salva cópia atual, **`LB`/`RB`** troca página, **`B`** Fecha).
+  - **`LS + B`**: iniciar **Reciclar Área** (depois **`A`** confirma o Canto B para abrir o diálogo Sim/Não, e **`B`** cancela).
+  - **`LS + LB`** / **`LS + RS`**: Mostrar/Ocultar ou Minimizar o **Overlay Flutuante** (com ele aberto, **`LS + ↕`** rola, **`LS + ↔`** troca categoria e **`LS + A`** alterna filtros).
+- **No Preview 3D de Colagem:** **`A`** Cola • **`X`** Gira 90° • **`Y`** Salva Preset • **`LS + X`** Nova Cópia • **`B`** Sai (`RB` continua livre para a câmera).
+- **No Modo Terreno em Área:** **1º `A`** marca Canto A • **2º `A`** aplica na área • **`RS` (`R3`)** alterna Elevar/Rebaixar • **`B`** cancela seleção.
+- **Na Aba `"Cores"` da Loja:** clique em **`RS` (`R3`)** ou mova o **Analógico Direito `◄ / ►`** para filtrar por cor.
+- **No Menu `Start → Mods`:** navegue com `D-Pad/LS`, confirme com **`A`**, troque de página com **`LB`/`RB`** e volte com **`B`**.
 
 ---
 

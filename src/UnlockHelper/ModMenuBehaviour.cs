@@ -32,6 +32,7 @@ public class ModMenuBehaviour : MonoBehaviour
     private sealed class ModToggleItem
     {
         public string Label { get; set; }
+        public string GamepadLabel { get; set; }
         public ConfigEntry<bool> ConfigEntry { get; set; }
         public TextMeshProUGUI TextComp { get; set; }
     }
@@ -52,9 +53,11 @@ public class ModMenuBehaviour : MonoBehaviour
 
     private GameObject _navRowObj;
     private Button _prevPageBtn;
+    private Button _backNavBtn;
     private Button _nextPageBtn;
 
     private bool _escWasDown;
+    private bool _lastGamepadState;
     private float _blockPauseBackUntil;
 
     private int TotalPages => Math.Max(1, (_toggleRowObjs.Count + ItemsPerPage - 1) / ItemsPerPage);
@@ -82,10 +85,24 @@ public class ModMenuBehaviour : MonoBehaviour
             }
             else if (Application.isFocused)
             {
+                if (GamepadHelper.IsGamepad != _lastGamepadState)
+                {
+                    _lastGamepadState = GamepadHelper.IsGamepad;
+                    RefreshCurrentPage(keepSelection: true);
+                }
+
                 bool escDown = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
                 if (escDown && !_escWasDown)
                 {
                     CloseInternal();
+                }
+                else if (TotalPages > 1 && GamepadHelper.ConsumeSinglePress(XboxBtn.LB, 0.16f))
+                {
+                    ChangePage(-1);
+                }
+                else if (TotalPages > 1 && GamepadHelper.ConsumeSinglePress(XboxBtn.RB, 0.16f))
+                {
+                    ChangePage(1);
                 }
                 _escWasDown = escDown;
             }
@@ -254,27 +271,28 @@ public class ModMenuBehaviour : MonoBehaviour
         _toggleItems.Clear();
         _navRowObj = null;
         _prevPageBtn = null;
+        _backNavBtn = null;
         _nextPageBtn = null;
 
         if (_buttonContainer == null || _modsButtonObj == null) return;
 
-        var defs = new (string label, ConfigEntry<bool> cfg)[]
+        var defs = new (string label, string padLabel, ConfigEntry<bool> cfg)[]
         {
-            ("Indicadores na Loja", Plugin.EnableShopBadges),
-            ("Ordenação na Loja", Plugin.EnableShopSortPriority),
-            ("Aba \"Desbloqueios\"", Plugin.EnableShopUnlocksTab),
-            ("Aba \"Cores\" na Loja", Plugin.EnableShopColorsTab),
-            ("Detalhes de Desbloqueio", Plugin.EnableShopUnlockDetails),
-            ("Lucro e XP por Hora", Plugin.EnableShopProfitPerHour),
-            ("Alertas de Missão na Loja", Plugin.EnableShopQuestAlerts),
-            ("Overlay Flutuante (F8)", Plugin.EnableUnlockOverlay),
-            ("Copiar e Colar Área (F6)", Plugin.EnableAreaCopyPaste),
-            ("Replicar Placas (F5)", Plugin.EnableSignSync),
-            ("Presets de Blueprints", Plugin.EnableBlueprintPresets),
-            ("Alcance Aspersores/Peões", Plugin.EnableCoverageOverlay),
-            ("Reciclar Área (F4)", Plugin.EnableAreaRecycle),
-            ("Terreno em Área", Plugin.EnableAreaTerraform),
-            ("Áreas dos Ajudantes no Mapa", Plugin.EnableFarmhandMapOverlay)
+            ("Indicadores na Loja", "Indicadores na Loja", Plugin.EnableShopBadges),
+            ("Ordenação na Loja", "Ordenação na Loja", Plugin.EnableShopSortPriority),
+            ("Aba \"Desbloqueios\"", "Aba \"Desbloqueios\"", Plugin.EnableShopUnlocksTab),
+            ("Aba \"Cores\" na Loja", "Aba \"Cores\" na Loja", Plugin.EnableShopColorsTab),
+            ("Detalhes de Desbloqueio", "Detalhes de Desbloqueio", Plugin.EnableShopUnlockDetails),
+            ("Lucro e XP por Hora", "Lucro e XP por Hora", Plugin.EnableShopProfitPerHour),
+            ("Alertas de Missão na Loja", "Alertas de Missão na Loja", Plugin.EnableShopQuestAlerts),
+            ("Overlay Flutuante (F8)", $"Overlay ({GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.LB)})", Plugin.EnableUnlockOverlay),
+            ("Copiar e Colar Área (F6)", $"Copiar/Colar ({GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.X)})", Plugin.EnableAreaCopyPaste),
+            ("Replicar Placas (F5)", $"Replicar Placas ({GamepadHelper.GetTmpSprite(XboxBtn.RB)})", Plugin.EnableSignSync),
+            ("Presets de Blueprints", $"Presets ({GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.RB)})", Plugin.EnableBlueprintPresets),
+            ("Alcance Aspersores/Peões", "Alcance Aspersores/Peões", Plugin.EnableCoverageOverlay),
+            ("Reciclar Área (F4)", $"Reciclar Área ({GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.B)})", Plugin.EnableAreaRecycle),
+            ("Terreno em Área", "Terreno em Área", Plugin.EnableAreaTerraform),
+            ("Áreas dos Ajudantes no Mapa", "Áreas dos Ajudantes no Mapa", Plugin.EnableFarmhandMapOverlay)
         };
 
         float rowHeight = ComputeRowHeight(_modsButtonObj);
@@ -293,6 +311,7 @@ public class ModMenuBehaviour : MonoBehaviour
             var toggleItem = new ModToggleItem
             {
                 Label = itemDef.label,
+                GamepadLabel = itemDef.padLabel,
                 ConfigEntry = itemDef.cfg,
                 TextComp = GetPrimaryText(rowObj)
             };
@@ -340,9 +359,9 @@ public class ModMenuBehaviour : MonoBehaviour
         navLe.minHeight = rowHeight;
         navLe.flexibleWidth = 1f;
 
-        _prevPageBtn = CreateNavButton("Prev", "◀ Ant.", 0.9f, rowHeight, () => ChangePage(-1));
-        CreateNavButton("Back", "Voltar", 1.2f, rowHeight, CloseInternal);
-        _nextPageBtn = CreateNavButton("Next", "Próx. ▶", 0.9f, rowHeight, () => ChangePage(1));
+        _prevPageBtn = CreateNavButton("Prev", "◀ Ant.", 0.95f, rowHeight, () => ChangePage(-1));
+        _backNavBtn = CreateNavButton("Back", "Voltar", 1.15f, rowHeight, CloseInternal);
+        _nextPageBtn = CreateNavButton("Next", "Próx. ▶", 0.95f, rowHeight, () => ChangePage(1));
     }
 
     [HideFromIl2Cpp]
@@ -396,9 +415,12 @@ public class ModMenuBehaviour : MonoBehaviour
     }
 
     [HideFromIl2Cpp]
-    private void RefreshCurrentPage()
+    private void RefreshCurrentPage(bool keepSelection = false)
     {
         if (!_isOpen || _toggleRowObjs.Count == 0) return;
+
+        bool pad = GamepadHelper.IsGamepad;
+        _lastGamepadState = pad;
 
         int totalPages = TotalPages;
         _currentPage = Math.Clamp(_currentPage, 0, totalPages - 1);
@@ -434,11 +456,23 @@ public class ModMenuBehaviour : MonoBehaviour
             {
                 _prevPageBtn.gameObject.SetActive(multiPage);
                 _prevPageBtn.interactable = _currentPage > 0;
+                SetButtonText(_prevPageBtn.gameObject, pad
+                    ? $"{GamepadHelper.GetTmpSprite(XboxBtn.LB)} Ant."
+                    : "◀ Ant.");
+            }
+            if (_backNavBtn != null)
+            {
+                SetButtonText(_backNavBtn.gameObject, pad
+                    ? $"{GamepadHelper.GetTmpSprite(XboxBtn.B)} Voltar"
+                    : "Voltar");
             }
             if (_nextPageBtn != null)
             {
                 _nextPageBtn.gameObject.SetActive(multiPage);
                 _nextPageBtn.interactable = _currentPage < totalPages - 1;
+                SetButtonText(_nextPageBtn.gameObject, pad
+                    ? $"Próx. {GamepadHelper.GetTmpSprite(XboxBtn.RB)}"
+                    : "Próx. ▶");
             }
         }
 
@@ -456,7 +490,7 @@ public class ModMenuBehaviour : MonoBehaviour
             if (_buttonContainer.parent != null) RebuildLayout(_buttonContainer.parent);
         }
 
-        if (firstVisible != null)
+        if (!keepSelection && firstVisible != null)
         {
             SelectUiObject(firstVisible);
         }
@@ -534,6 +568,7 @@ public class ModMenuBehaviour : MonoBehaviour
         _savedLayoutSpacing = false;
         _navRowObj = null;
         _prevPageBtn = null;
+        _backNavBtn = null;
         _nextPageBtn = null;
         _hiddenPauseChildren.Clear();
         _toggleRowObjs.Clear();
@@ -613,7 +648,11 @@ public class ModMenuBehaviour : MonoBehaviour
             ? "<color=#1B6E2D><b>Ativado</b></color>"
             : "<color=#A82424><b>Desativado</b></color>";
 
-        item.TextComp.text = $"{item.Label}  —  {stateTag}";
+        string displayLabel = (GamepadHelper.IsGamepad && !string.IsNullOrEmpty(item.GamepadLabel))
+            ? item.GamepadLabel
+            : item.Label;
+
+        item.TextComp.text = $"{displayLabel}  —  {stateTag}";
     }
 
     [HideFromIl2Cpp]

@@ -113,19 +113,28 @@ public class OverlayBehaviour : MonoBehaviour
         if (Application.isFocused)
         {
             bool f8Down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-            if (f8Down && !_f8WasDown)
+            bool padToggle = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen &&
+                             GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.LB, 0.28f);
+            if ((f8Down && !_f8WasDown) || padToggle)
             {
                 _visible = !_visible;
             }
             _f8WasDown = f8Down;
 
             bool f9Down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
-            if (f9Down && !_f9WasDown)
+            bool padMinimize = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen &&
+                               GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.RS, 0.28f);
+            if ((f9Down && !_f9WasDown) || padMinimize)
             {
                 if (!_visible) _visible = true;
                 else _minimized = !_minimized;
             }
             _f9WasDown = f9Down;
+
+            if (_visible && !_minimized && UnlockTracker.HasActiveFarm && !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen)
+            {
+                HandleGamepadOverlayControls();
+            }
         }
         else
         {
@@ -137,6 +146,59 @@ public class OverlayBehaviour : MonoBehaviour
         {
             _nextRefreshTime = Time.unscaledTime + 1.0f;
             UnlockTracker.Refresh();
+            RebuildFilteredList();
+        }
+    }
+
+    [HideFromIl2Cpp]
+    private void HandleGamepadOverlayControls()
+    {
+        int maxOffset = Math.Max(0, _filtered.Count - ItemsPerPage);
+
+        if (GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.DPadUp, 0.22f))
+        {
+            _scrollOffset = Math.Max(0, _scrollOffset - ItemsPerPage);
+            return;
+        }
+        if (GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.DPadDown, 0.22f))
+        {
+            _scrollOffset = Math.Min(maxOffset, _scrollOffset + ItemsPerPage);
+            return;
+        }
+        if (GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.DPadLeft, 0.22f))
+        {
+            int count = Enum.GetValues(typeof(CategoryFilter)).Length;
+            _category = (CategoryFilter)(((int)_category - 1 + count) % count);
+            _scrollOffset = 0;
+            RebuildFilteredList();
+            return;
+        }
+        if (GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.DPadRight, 0.22f))
+        {
+            int count = Enum.GetValues(typeof(CategoryFilter)).Length;
+            _category = (CategoryFilter)(((int)_category + 1) % count);
+            _scrollOffset = 0;
+            RebuildFilteredList();
+            return;
+        }
+        if (GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.A, 0.28f))
+        {
+            // Cycle through the 3 most useful filter/sort states
+            if (_onlyCurrentSeason && _sortMode == SortMode.ClosestToUnlock)
+            {
+                _sortMode = SortMode.UnplantedFirst;
+            }
+            else if (_onlyCurrentSeason && _sortMode == SortMode.UnplantedFirst)
+            {
+                _onlyCurrentSeason = false;
+                _sortMode = SortMode.ClosestToUnlock;
+            }
+            else
+            {
+                _onlyCurrentSeason = true;
+                _sortMode = SortMode.ClosestToUnlock;
+            }
+            _scrollOffset = 0;
             RebuildFilteredList();
         }
     }
@@ -382,8 +444,11 @@ public class OverlayBehaviour : MonoBehaviour
         }
 
         // Footer
+        string footerText = GamepadHelper.IsGamepad
+            ? $"{GamepadHelper.GetImguiBadge(XboxBtn.LS)}+<b>[LB]</b> Ver • <b>[RS]</b> Min • <b>[↕]</b> Rolar • <b>[↔]</b> Aba • {GamepadHelper.GetImguiBadge(XboxBtn.A)} Filtro"
+            : "F8: Ocultar/Mostrar  •  F9: Minimizar  •  Arraste pelo topo";
         GUI.Label(new Rect(x + pad, y + h - 22f, innerW, 20f),
-            GUIContent.Temp("F8: Ocultar/Mostrar  •  F9: Minimizar  •  Arraste pelo topo"),
+            GUIContent.Temp(footerText),
             _styleFooter);
     }
 
@@ -590,7 +655,8 @@ public class OverlayBehaviour : MonoBehaviour
         _styleFooter = new GUIStyle(GUI.skin.label)
         {
             fontSize = 10,
-            alignment = TextAnchor.MiddleCenter
+            alignment = TextAnchor.MiddleCenter,
+            richText = true
         };
         _styleFooter.normal.textColor = new Color(0.58f, 0.66f, 0.76f);
 
