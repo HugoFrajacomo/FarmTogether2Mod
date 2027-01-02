@@ -82,7 +82,7 @@ public class AreaTerraformBehaviour : MonoBehaviour
         if (isAutoTractor) return false;
         if (MultiplayerSyncQueue.IsGuestOnline) return false;
         if (!IsToolActiveForPlayer(player)) return false;
-        if (ModMenuBehaviour.IsOpen || BlueprintLibraryUI.IsOpen) return false;
+        if (ModMenuBehaviour.IsOpen || BlueprintLibraryUI.IsOpen || EventUnlockerUI.IsOpen) return false;
         if (BlueprintBehaviour.IsActiveMode || AreaRecycleBehaviour.IsActive) return false;
         if (OverlayBehaviour.IsMouseInsideOverlay()) return false;
         return true;
@@ -175,7 +175,7 @@ public class AreaTerraformBehaviour : MonoBehaviour
 
         if (!_selecting) return;
 
-        if (player.IsBusy || ModMenuBehaviour.IsOpen || BlueprintLibraryUI.IsOpen)
+        if (player.IsBusy || ModMenuBehaviour.IsOpen || BlueprintLibraryUI.IsOpen || EventUnlockerUI.IsOpen)
         {
             return;
         }

@@ -10,6 +10,7 @@ public static class CustomIcons
 {
     private static Sprite _unlocksTabSprite;
     private static Sprite _colorsTabSprite;
+    private static Sprite _dlcTabSprite;
     private static Sprite _questZeroAlertSprite;
     private static Sprite _actionCopySprite;
     private static Sprite _actionPasteSprite;
@@ -19,6 +20,7 @@ public static class CustomIcons
 
     public static Sprite UnlocksTabSprite => _unlocksTabSprite ??= LoadEmbeddedSprite("tab_unlocks.png");
     public static Sprite ColorsTabSprite => _colorsTabSprite ??= LoadEmbeddedSprite("tab_colors.png");
+    public static Sprite DlcTabSprite => _dlcTabSprite ??= LoadEmbeddedSprite("tab_dlcs.png");
     public static Sprite QuestZeroAlertSprite => _questZeroAlertSprite ??= LoadEmbeddedSprite("quest_zero_alert.png");
     public static Sprite ActionCopySprite => _actionCopySprite ??= LoadEmbeddedSprite("action_copy.png");
     public static Sprite ActionPasteSprite => _actionPasteSprite ??= LoadEmbeddedSprite("action_paste.png");

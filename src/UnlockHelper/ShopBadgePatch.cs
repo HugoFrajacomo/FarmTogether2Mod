@@ -13,11 +13,13 @@ namespace UnlockHelper;
 [HarmonyPatch]
 public static class ShopBadgePatch
 {
-    // Tracks the custom "Desbloqueios" and "Cores" tab indices + true active tab per ShopFarmScreen instance
+    // Tracks the custom "Desbloqueios", "Cores", and "DLCs" tab indices + true active tab per ShopFarmScreen instance
     private static readonly Dictionary<IntPtr, int> _unlockTabIndices = new();
     private static readonly Dictionary<IntPtr, int> _colorsTabIndices = new();
+    private static readonly Dictionary<IntPtr, int> _dlcTabIndices = new();
     private static readonly Dictionary<IntPtr, int> _activeTabByShop = new();
     private static ShopSortHelper.SortBy _colorsTabSortMethod = ShopSortHelper.SortBy.Category;
+    private static ShopSortHelper.SortBy _dlcTabSortMethod = ShopSortHelper.SortBy.Category;
 
     private static readonly string[] PreferredTabSprites =
     {
@@ -62,6 +64,45 @@ public static class ShopBadgePatch
             return activeTab == colorsIdx;
         }
         return screen.currentCategory == colorsIdx;
+    }
+
+    internal static bool IsDlcTab(ShopFarmScreen screen, int categoryIndex)
+    {
+        if (Plugin.EnableShopDlcPreviewTab != null && !Plugin.EnableShopDlcPreviewTab.Value) return false;
+        if (screen == null) return false;
+        if (screen.ShopMode != ShopFarmScreen.ShopModes.Standard) return false;
+        return _dlcTabIndices.TryGetValue(screen.Pointer, out int dlcIdx) && categoryIndex == dlcIdx;
+    }
+
+    internal static bool TryGetDlcTabIndex(ShopFarmScreen screen, out int dlcIdx)
+    {
+        dlcIdx = -1;
+        if (Plugin.EnableShopDlcPreviewTab != null && !Plugin.EnableShopDlcPreviewTab.Value) return false;
+        if (screen == null || screen.ShopMode != ShopFarmScreen.ShopModes.Standard) return false;
+        return _dlcTabIndices.TryGetValue(screen.Pointer, out dlcIdx);
+    }
+
+    internal static bool IsShopOnDlcTab(ShopFarmScreen screen)
+    {
+        if (!TryGetDlcTabIndex(screen, out int dlcIdx)) return false;
+        if (_activeTabByShop.TryGetValue(screen.Pointer, out int activeTab))
+        {
+            return activeTab == dlcIdx;
+        }
+        return screen.currentCategory == dlcIdx;
+    }
+
+    internal static bool IsAnyShopOnDlcTab()
+    {
+        if (Plugin.EnableShopDlcPreviewTab != null && !Plugin.EnableShopDlcPreviewTab.Value) return false;
+        foreach (var kvp in _dlcTabIndices)
+        {
+            if (_activeTabByShop.TryGetValue(kvp.Key, out int activeTab) && activeTab == kvp.Value)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private const string LevelBadgeName = "UnlockHelper_LevelBadge";
@@ -110,6 +151,12 @@ public static class ShopBadgePatch
 
             UpdateLevelBadge(button, levelBadgeText);
             UpdateQuestAlertIcon(button, hasQuestZeroAlert);
+
+            // On the "DLCs" preview tab, display the card icon in real full color instead of gray silhouette
+            if (IsAnyShopOnDlcTab() && DlcPreviewCatalog.IsUnownedOrUnreleasedDlcItem(FarmData.CurrentFarm, button.Definition))
+            {
+                try { button.SetAppearance(true, true); } catch { }
+            }
         }
         catch (Exception ex)
         {
@@ -233,7 +280,7 @@ public static class ShopBadgePatch
         if (!badgeObj.activeSelf) badgeObj.SetActive(true);
     }
 
-    // 2. Add custom category tabs ("Desbloqueios" and/or "Cores") in Standard shop mode
+    // 2. Add custom category tabs ("Desbloqueios", "Cores", and/or "DLCs") in Standard shop mode
     [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.GetCategoryCount))]
     [HarmonyPostfix]
     public static void GetCategoryCount_Postfix(ShopFarmScreen __instance, ref int __result)
@@ -243,6 +290,7 @@ public static class ShopBadgePatch
         {
             _unlockTabIndices.Remove(__instance.Pointer);
             _colorsTabIndices.Remove(__instance.Pointer);
+            _dlcTabIndices.Remove(__instance.Pointer);
             return;
         }
 
@@ -265,6 +313,16 @@ public static class ShopBadgePatch
         {
             _colorsTabIndices.Remove(__instance.Pointer);
         }
+
+        if (Plugin.EnableShopDlcPreviewTab == null || Plugin.EnableShopDlcPreviewTab.Value)
+        {
+            _dlcTabIndices[__instance.Pointer] = __result;
+            __result++;
+        }
+        else
+        {
+            _dlcTabIndices.Remove(__instance.Pointer);
+        }
     }
 
     // 3. Name for custom tabs
@@ -281,6 +339,12 @@ public static class ShopBadgePatch
         if (IsColorsTab(__instance, categoryIndex))
         {
             __result = "Cores";
+            return false;
+        }
+
+        if (IsDlcTab(__instance, categoryIndex))
+        {
+            __result = "DLCs";
             return false;
         }
 
@@ -343,6 +407,26 @@ public static class ShopBadgePatch
             }
         }
 
+        if (IsDlcTab(__instance, categoryIndex))
+        {
+            try
+            {
+                var dlcIcon = CustomIcons.DlcTabSprite;
+                if (dlcIcon != null)
+                {
+                    __result = dlcIcon;
+                    return false;
+                }
+
+                __result = __instance.GetCategoryIcon(__instance.ToCategoryIndex(ShopFarmScreen.ShopCategories.Decoration));
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
         return true;
     }
 
@@ -357,7 +441,7 @@ public static class ShopBadgePatch
             return false;
         }
 
-        if (IsColorsTab(__instance, categoryIndex))
+        if (IsColorsTab(__instance, categoryIndex) || IsDlcTab(__instance, categoryIndex))
         {
             __result = ShopFarmScreen.ShopCategories.Decoration;
             return false;
@@ -412,6 +496,21 @@ public static class ShopBadgePatch
             }
         }
 
+        if (IsDlcTab(__instance, categoryIndex))
+        {
+            try
+            {
+                var list = DlcPreviewCatalog.GetItemsForDlc(FarmData.CurrentFarm, ShopDlcFilterUI.CurrentFilter);
+                __result = list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<ItemDefinition>>();
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Logger?.LogError($"GetItemEnum_Prefix (DLCs) erro: {ex}");
+                return true;
+            }
+        }
+
         return true;
     }
 
@@ -458,6 +557,25 @@ public static class ShopBadgePatch
             }
         }
 
+        if (IsDlcTab(__instance, categoryIndex))
+        {
+            try
+            {
+                var sortList = __instance.sortMethodList;
+                if (sortList != null)
+                {
+                    sortList.Clear();
+                    sortList.Add(ShopSortHelper.SortBy.Category);
+                    sortList.Add(ShopSortHelper.SortBy.UnlockLevelAsc);
+                }
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
         return true;
     }
 
@@ -477,6 +595,12 @@ public static class ShopBadgePatch
             return false;
         }
 
+        if (IsDlcTab(__instance, categoryIndex))
+        {
+            __result = _dlcTabSortMethod;
+            return false;
+        }
+
         return true;
     }
 
@@ -489,6 +613,12 @@ public static class ShopBadgePatch
         if (IsColorsTab(__instance, categoryIndex))
         {
             _colorsTabSortMethod = sortMethod;
+            return false;
+        }
+
+        if (IsDlcTab(__instance, categoryIndex))
+        {
+            _dlcTabSortMethod = sortMethod;
             return false;
         }
 
@@ -531,7 +661,100 @@ public static class ShopBadgePatch
         {
             _activeTabByShop[__instance.Pointer] = cat;
             ShopColorFilterUI.OnShopCategoryChanged(__instance);
+            ShopDlcFilterUI.OnShopCategoryChanged(__instance);
         }
+    }
+
+    // 7d. Allow ItemListBaseScreen to render DLC preview cards on our "DLCs" tab.
+    //     Use a Prefix that skips the tiny native base getter (which always returns false) to avoid Il2CppInterop trampoline NREs.
+    [HarmonyPatch(typeof(ItemListBaseScreen), nameof(ItemListBaseScreen.SkipDLCCheck), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool ItemListBaseScreen_SkipDLCCheck_Prefix(ItemListBaseScreen __instance, ref bool __result)
+    {
+        try
+        {
+            if (__instance != null && IsAnyShopOnDlcTab())
+            {
+                var farmScreen = __instance.TryCast<ShopFarmScreen>();
+                if (farmScreen != null && IsShopOnDlcTab(farmScreen))
+                {
+                    __result = true;
+                    return false;
+                }
+            }
+        }
+        catch { }
+
+        __result = false;
+        return false;
+    }
+
+    [HarmonyPatch(typeof(ItemListBaseScreen), nameof(ItemListBaseScreen.GetUnlockState))]
+    [HarmonyPostfix]
+    public static void ItemListBaseScreen_GetUnlockState_Postfix(ItemListBaseScreen __instance, ItemDefinition item, ref Core.UnlockState __result)
+    {
+        if (__instance == null || item == null) return;
+        if (__result != Core.UnlockState.Unlocked)
+        {
+            try
+            {
+                var farmScreen = __instance.TryCast<ShopFarmScreen>();
+                if (farmScreen != null && IsShopOnDlcTab(farmScreen))
+                {
+                    __result = Core.UnlockState.Unlocked;
+                }
+            }
+            catch { }
+        }
+    }
+
+    // 7d2. Keep the right-side 3D preview model in real full color (skip dark silhouette shader) on the "DLCs" preview tab
+    [HarmonyPatch(typeof(_UI.Game.ShopBase3DPreview), nameof(_UI.Game.ShopBase3DPreview.disable3DPreview))]
+    [HarmonyPrefix]
+    public static bool ShopBase3DPreview_Disable3DPreview_Prefix()
+    {
+        if (IsAnyShopOnDlcTab())
+        {
+            return false;
+        }
+        return true;
+    }
+
+    // 7d3. Show real item name & details instead of "???" on the right panel when previewing an unowned/unreleased DLC item
+    [HarmonyPatch(typeof(ShopBaseDetailsWidget), nameof(ShopBaseDetailsWidget.SetLockedDetails))]
+    [HarmonyPrefix]
+    public static bool ShopBaseDetailsWidget_SetLockedDetails_Prefix(ShopBaseDetailsWidget __instance, ShopItemDefinition item)
+    {
+        if (__instance == null || item == null) return true;
+        if (IsAnyShopOnDlcTab() && DlcPreviewCatalog.IsUnownedOrUnreleasedDlcItem(FarmData.CurrentFarm, item))
+        {
+            try
+            {
+                __instance.SetDetails(item);
+                return false;
+            }
+            catch { }
+        }
+        return true;
+    }
+
+    // 7e. Strict preview-only enforcement: NEVER allow buying, equipping, or building unowned / unreleased DLC items.
+    //     (Vanilla CanBuy already enforces FarmData.CheckDLC; we avoid patching CanBuy directly because its 'out FailedAction'
+    //      reference parameter crashes Il2CppInterop trampolines.)
+    [HarmonyPatch(typeof(ShopFarmScreen), nameof(ShopFarmScreen.SubmitItem))]
+    [HarmonyPrefix]
+    public static bool ShopFarmScreen_SubmitItem_Prefix(ShopFarmScreen __instance, ItemDefinition itemDef, ref bool __result)
+    {
+        if (__instance != null && (IsShopOnDlcTab(__instance) || DlcPreviewCatalog.IsUnownedOrUnreleasedDlcItem(FarmData.CurrentFarm, itemDef)))
+        {
+            string dlcName = itemDef != null && itemDef.RequiresDLC
+                ? DlcPreviewCatalog.GetDlcDisplayName(itemDef.RequiredDLC)
+                : "DLC";
+            BlueprintBehaviour.ShowExternalBanner($"Somente visualização — requer a DLC \"{dlcName}\"", 2.5f);
+            __result = false;
+            return false;
+        }
+        return true;
     }
 
     // 8. Sort logic for BOTH:
@@ -562,9 +785,9 @@ public static class ShopBadgePatch
             {
                 SortUnlockTabBySeasonOnly(managed);
             }
-            else if (IsShopOnColorsTab(farmScreen))
+            else if (IsShopOnColorsTab(farmScreen) || IsShopOnDlcTab(farmScreen))
             {
-                // Keep clean game sorting (Category / Available / Level) inside the "Cores" tab
+                // Keep clean game sorting (Category / Available / Level) inside the "Cores" and "DLCs" tabs
                 return;
             }
             else
@@ -599,7 +822,7 @@ public static class ShopBadgePatch
                                   BlueprintBehaviour.IsActiveMode;
             bool blockRecycle = (Plugin.EnableAreaRecycle == null || Plugin.EnableAreaRecycle.Value) &&
                                 AreaRecycleBehaviour.IsActive;
-            bool blockLibrary = BlueprintLibraryUI.IsOpen;
+            bool blockLibrary = BlueprintLibraryUI.IsOpen || EventUnlockerUI.IsOpen;
             bool blockPadChord = GamepadHelper.IsSuppressingVanillaInput;
 
             if (blockCopyPaste || blockRecycle || blockLibrary || blockPadChord)
@@ -650,7 +873,7 @@ public static class ShopBadgePatch
     //     from firing while holding the LS (L3) mod chord modifier or while using single-button controls in Copy/Paste/Recycle modes
     private static bool ShouldSuppressPlayerInputAction(bool allowDuringActiveTool = false)
     {
-        if (GamepadHelper.IsSuppressingVanillaInput || BlueprintLibraryUI.IsOpen)
+        if (GamepadHelper.IsSuppressingVanillaInput || BlueprintLibraryUI.IsOpen || EventUnlockerUI.IsOpen)
         {
             return true;
         }
@@ -735,11 +958,42 @@ public static class ShopBadgePatch
         return true;
     }
 
+    [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.Map), MethodType.Getter)]
+    [HarmonyPrefix]
+    public static bool PlayerInput_Map_Prefix(ref bool __result)
+    {
+        // Prevent LS + View/Back chord (Event Unlocker) from opening the Farm Map simultaneously
+        if (ShouldSuppressPlayerInputAction(allowDuringActiveTool: true)) { __result = false; return false; }
+        return true;
+    }
+
     [HarmonyPatch(typeof(PlayerInput), nameof(PlayerInput.Gesture))]
     [HarmonyPrefix]
     public static bool PlayerInput_Gesture_Prefix(ref bool __result)
     {
         if (ShouldSuppressPlayerInputAction(allowDuringActiveTool: true)) { __result = false; return false; }
+        return true;
+    }
+
+    // 9e. Ensure event items unlocked via EventUnlockerUI (including seasonal AvailableItems) remain unlocked outside event dates
+    [HarmonyPatch(typeof(Core.SaveManager), nameof(Core.SaveManager.IsLockedEvent))]
+    [HarmonyPrefix]
+    public static bool SaveManager_IsLockedEvent_Prefix(Core.SaveManager __instance, ItemDefinition item, ref bool __result)
+    {
+        if (item == null || __instance == null) return true;
+        if (Plugin.EnableEventUnlocker != null && !Plugin.EnableEventUnlocker.Value) return true;
+
+        try
+        {
+            var set = __instance.unlockedEventRewardsHash;
+            if (set != null && set.Contains(item.Hash))
+            {
+                __result = false;
+                return false;
+            }
+        }
+        catch { }
+
         return true;
     }
 
@@ -827,6 +1081,11 @@ public static class ShopBadgePatch
         if (BlueprintLibraryUI.ShouldBlockPause)
         {
             BlueprintLibraryUI.Close();
+            return false;
+        }
+        if (EventUnlockerUI.ShouldBlockPause)
+        {
+            EventUnlockerUI.Close();
             return false;
         }
         if (AreaTerraformBehaviour.ShouldBlockPause)

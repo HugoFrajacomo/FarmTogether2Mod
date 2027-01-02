@@ -291,6 +291,7 @@ public class ModMenuBehaviour : MonoBehaviour
             ("Ordenação na Loja", "Ordenação na Loja", Plugin.EnableShopSortPriority),
             ("Aba \"Desbloqueios\"", "Aba \"Desbloqueios\"", Plugin.EnableShopUnlocksTab),
             ("Aba \"Cores\" na Loja", "Aba \"Cores\" na Loja", Plugin.EnableShopColorsTab),
+            ("Aba \"DLCs\" (Preview)", "Aba \"DLCs\" (Preview)", Plugin.EnableShopDlcPreviewTab),
             ("Detalhes de Desbloqueio", "Detalhes de Desbloqueio", Plugin.EnableShopUnlockDetails),
             ("Lucro e XP por Hora", "Lucro e XP por Hora", Plugin.EnableShopProfitPerHour),
             ("Alertas de Missão na Loja", "Alertas de Missão na Loja", Plugin.EnableShopQuestAlerts),
@@ -301,7 +302,8 @@ public class ModMenuBehaviour : MonoBehaviour
             ("Alcance Aspersores/Peões", "Alcance Aspersores/Peões", Plugin.EnableCoverageOverlay),
             ("Reciclar Área (F4)", $"Reciclar Área ({GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.B)})", Plugin.EnableAreaRecycle),
             ("Terreno em Área", "Terreno em Área", Plugin.EnableAreaTerraform),
-            ("Áreas dos Ajudantes no Mapa", "Áreas dos Ajudantes no Mapa", Plugin.EnableFarmhandMapOverlay)
+            ("Áreas dos Ajudantes no Mapa", "Áreas dos Ajudantes no Mapa", Plugin.EnableFarmhandMapOverlay),
+            ("Itens de Evento (F11)", $"Itens de Evento ({GamepadHelper.GetTmpChord(XboxBtn.LS, XboxBtn.Back)})", Plugin.EnableEventUnlocker)
         };
 
         float rowHeight = ComputeRowHeight(_modsButtonObj);

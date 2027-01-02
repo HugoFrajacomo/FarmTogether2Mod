@@ -219,7 +219,7 @@ public class AreaRecycleBehaviour : MonoBehaviour
         bool f4 = IsKeyDown(VK_F4);
         bool esc = IsKeyDown(VK_ESCAPE);
 
-        bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen;
+        bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen && !EventUnlockerUI.IsOpen;
 
         bool padRecycleChord = canAct && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.B);
         bool padConfirmCornerB = canAct &&

@@ -10,11 +10,12 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ### 1. Mod Menu Nativo com Paginação no Menu de Pausa (`ESC → Mods`)
 - Botão nativo **`Mods`** integrado diretamente no **Menu de Pausa (`ESC`)** com troca *in-place* no próprio painel (perfeitamente alinhado em 16:9 e Ultrawide) e paginação de até **8 mods por página** (`[◀ Ant.] | [Voltar] | [Próx. ▶]`).
-- **15 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
+- **17 chaves independentes (`Ativado` / `Desativado`)** com efeito imediato em tempo real e salvamento automático:
   - Indicadores na Loja `[Nv.X/Y]`
   - Ordenação na Loja
   - Aba `"Desbloqueios"`
   - Aba `"Cores"` na Loja (filtro visual de variantes por cor)
+  - Aba `"DLCs"` (Preview — somente visualização de DLCs não adquiridas/não lançadas)
   - Detalhes de Desbloqueio (nome do item + quantidade na fazenda)
   - Lucro e XP por Hora
   - Alertas de Missão na Loja
@@ -26,6 +27,7 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Reciclar Área (`F4`)
   - Terreno em Área (Colinas/Declives/Bordas)
   - Áreas dos Ajudantes no Mapa (`M`)
+  - Itens de Evento (`F11` / `LS + View`)
 
 ### 2. Loja, Progressão e Variantes de Cor (100% Integrado à UI do Jogo)
 - **Indicador `[Nv.X/Y]` em vermelho e negrito no canto superior direito** dos cards da loja para itens que ainda desbloqueiam novos itens (mantendo o preço/tempo na parte inferior limpo).
@@ -34,6 +36,9 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
   - Ícone próprio de **paleta de tinta** reunindo todos os itens desbloqueados que possuem variantes de cor (Decorações, Construções, Cercas, Estradas, Pisos, Marcadores e Casas).
   - **Barra nativa de bolinhas de cor clicáveis** (`Todas` + 12 cores: Vermelho, Laranja, Amarelo, Verde, Ciano, Azul, Roxo, Rosa, Branco, Cinza, Preto, Marrom) + botão **`[V] Cor: ...`** no rodapé.
   - Ao selecionar uma cor, filtra e exibe os itens **já pré-selecionados naquela cor** (no card, no preview 3D lateral e ao posicionar na fazenda), mantendo a tecla `X` funcional para alternar outros tons.
+- **Nova aba `"DLCs"` (Somente Visualização — v1.9.0):**
+  - Ícone próprio de **caixa de presente** reunindo os itens de DLCs presentes nos arquivos do jogo que você **ainda não possui** ou que **ainda não foram lançadas** (1 card por família, mantendo `X` para ver variantes de cor).
+  - **Barra superior nativa de filtro por DLC** (`Todas` + nome de cada DLC encontrada) + botão **`[V]` / `[RS]`** no rodapé, preview 3D e cards na **cor real**, nome/detalhes completos e **bloqueio estrito de compra/construção** até a DLC ser adquirida/lançada.
 - **Detalhes enriquecidos no painel direito da loja (`ShopFarmDetailsWidget`):**
   - **`Desbloqueia`**: exibido em 2 linhas com quebra automática (sem sobreposição), mostrando o nome exato do próximo item + nível necessário.
   - **`Na fazenda`**: mostra quantos daquele item já estão plantados/colocados na fazenda atual.
@@ -63,7 +68,13 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 - Adiciona o **botão nativo `[F5] Replicar (X)`** (ou **`[RB] Replicar (X)`** no controle Xbox) diretamente no rodapé do menu **Configurar Área** (ao lado de **Voltar | Copiar**) em todas as placas delimitadoras (*Placa com Seta, Outdoor com Setas, Placa de Galinha com Seta, Placa de Morango com Seta, Letreiro Cibernético com Setas, Placa Zen com Luz, Placa Assustadora com Luz, Placa Fofa com Seta*, etc.).
 - Replica **Largura, Profundidade, Plantar #1–#4, Exigir replantio e Apenas plantas de missões** para **todas as placas idênticas** da fazenda, sem afetar placas de outros modelos.
 
-### 5. Suporte Completo a Controle Xbox (v1.7.0)
+### 5. Menu de Desbloqueio Individual de Itens de Evento (`F11` / `LS + View` — v1.8.0)
+- Janela dedicada de **2 colunas** no estilo madeira/pergaminho aberta diretamente na fazenda:
+  - **Esquerda:** lista todos os 12 eventos sazonais pelo nome traduzido com contador de progresso (`liberados/total`).
+  - **Direita:** lista paginada de todas as **Recompensas Permanentes (`Rewards`)** e **Itens Exclusivos do Evento (`AvailableItems`)** com botão individual **`Liberar`** (somente liberar, grava permanentemente no `SaveManager` oficial do jogo).
+- Suporte completo a **Mouse** e **Controle Xbox** (`LB`/`RB` troca evento, `D-Pad/LS ↕` navega itens, `LT`/`RT` páginas, `A` libera, `B` fecha).
+
+### 6. Suporte Completo a Controle Xbox (v1.7.0)
 - **Troca automática de ícones em tempo real:** ao usar o controle Xbox (ou voltar para teclado/mouse), o HUD (`WidgetActions`, `WidgetCurrentItem`), o menu **`Start → Mods`**, a aba **`Cores`**, as placas **`Configurar Área`**, a **Biblioteca de Presets** e o **Overlay Flutuante** alternam automaticamente para os **ícones nativos do controle Xbox** do jogo (`A`, `B`, `X`, `Y`, `LB`, `RB`, `LS`, `RS`, `D-Pad`).
 - **Sem conflito com os controles originais:** usa **`LS` (`L3` — clique no analógico esquerdo)** como modificador universal na fazenda (suprimindo ações conflitantes durante a combinação) e botões simples (`A`, `B`, `X`, `Y`) dentro de cada modo ativo.
 - **Navegação 100% no controle:** a Biblioteca de Presets (D-Pad/LS + `A`/`X`/`Y`/`LB`/`RB`/`B`), o menu `Start → Mods` (`LB`/`RB` para páginas), a aba `Cores` (`RS` ou `◄ RS ►`) e o Overlay Flutuante funcionam sem precisar tocar no mouse.
@@ -74,8 +85,9 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 | Teclado / Mouse | Controle Xbox | Função |
 |---|---|---|
-| **`ESC → Mods`** | **`Menu (Start) → Mods`** (`LB`/`RB` páginas) | Abre o Mod Menu nativo paginado (15 chaves independentes em 2 páginas) |
-| **`V`** (na aba `Cores` da Loja) | **`RS` (`R3`)** ou **`◄ RS ►`** | Alterna entre as cores disponíveis na aba `Cores` |
+| **`ESC → Mods`** | **`Menu (Start) → Mods`** (`LB`/`RB` páginas) | Abre o Mod Menu nativo paginado (17 chaves independentes) |
+| **`V`** (nas abas `Cores` / `DLCs`) | **`RS` (`R3`)** ou **`◄ RS ►`** | Alterna a cor (aba `Cores`) ou a DLC (aba `DLCs`) |
+| **`F11`** (na fazenda) | **`LS + View (Back)`** | Abre o **Menu de Itens de Evento** para liberar itens individualmente |
 | **Clique Esq.** (no modo Terreno) | **`A`** (`RS` alterna Elevar/Rebaixar, **`B`** cancela) | Marca Ponto A → Ponto B para elevar, rebaixar ou trocar estilo de borda em área |
 | **`F4`** (1ª / 2ª vez) | **`LS + B`** (Canto A) → **`A`** (Confirmar) | Seleciona Canto A → Canto B para **Reciclar Área** (preview vermelho + diálogo nativo) |
 | **`F5`** (no menu da placa) | **`RB`** | Replica a configuração atual para todas as placas idênticas na fazenda |
@@ -92,20 +104,9 @@ Mod para **Farm Together 2** (BepInEx 6 IL2CPP) totalmente integrado à interfac
 
 ## 🚀 Instalação Rápida
 
-### Windows (PC)
 1. Baixe este repositório (**Code → Download ZIP**) e extraia em qualquer pasta.
 2. Dê duplo clique em **`instalar.bat`** (ele detecta a pasta do *Farm Together 2* na Steam, instala o **BepInEx 6 IL2CPP** oficial se ainda não estiver instalado e copia o mod pronto).
 3. Abra o **Farm Together 2** pela Steam.
-
-### 🎮 Steam Deck (AppImage 1-Clique)
-1. No **Modo Desktop** do Steam Deck, baixe **`FarmTogether2Mod-SteamDeck-x86_64.AppImage`** na aba [**Releases**](https://github.com/HugoFrajacomo/FarmTogether2Mod/releases).
-2. Na 1ª vez, marque **"É executável"** (*Propriedades → Permissões*) e dê duplo clique no `.AppImage`.
-3. Escolha **Instalar / Atualizar Mod** — ele detecta automaticamente o jogo no SSD ou cartão microSD, instala o **BepInEx 6 (IL2CPP)** já embutido (100% offline) + a build dedicada **`v1.7.1-steamdeck`** e copia automaticamente o comando do Proton para a área de transferência.
-4. Na Steam → *Farm Together 2* → **Propriedades → Geral → Opções de Inicialização**, cole:
-   ```text
-   WINEDLLOVERRIDES="winhttp=n,b" %command%
-   ```
-5. Volte para o **Modo Jogo** e abra o *Farm Together 2*!
 
 Para instalação manual, configuração ou compilação a partir do código-fonte, consulte o [TUTORIAL.md](TUTORIAL.md).
 
@@ -120,15 +121,11 @@ FarmTogether2Mod/
 ├── instalar.bat                               # Instalador automático (duplo clique)
 ├── instalar.ps1                               # Script PowerShell do instalador automático
 ├── dist/
-│   ├── BepInEx/
-│   │   ├── plugins/UnlockHelper/
-│   │   │   └── UnlockHelper.dll               # Mod compilado para Windows (v1.7.1)
-│   │   └── config/
-│   │       └── com.unlockhelper.ft2.cfg       # Configuração padrão
-│   └── SteamDeck/
-│       └── BepInEx/plugins/UnlockHelper/
-│           └── UnlockHelper.dll               # Build dedicada para Steam Deck (v1.7.1-steamdeck)
-├── steamdeck/                                 # Instalador 1-clique (.AppImage) para SteamOS
+│   └── BepInEx/
+│       ├── plugins/UnlockHelper/
+│       │   └── UnlockHelper.dll               # Mod já compilado pronto para uso (v1.9.0)
+│       └── config/
+│           └── com.unlockhelper.ft2.cfg       # Configuração padrão
 └── src/
     └── UnlockHelper/                          # Código-fonte completo em C# (.NET 6 / BepInEx 6 IL2CPP) + Assets PNG
 ```

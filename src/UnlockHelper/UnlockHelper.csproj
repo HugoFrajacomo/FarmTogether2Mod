@@ -47,6 +47,10 @@
       <HintPath>$(GameDir)\BepInEx\interop\Il2Cppmscorlib.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Il2CppSystem.Core">
+      <HintPath>$(GameDir)\BepInEx\interop\Il2CppSystem.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Assembly-CSharp">
       <HintPath>$(GameDir)\BepInEx\interop\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
@@ -96,6 +100,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\tab_unlocks.png" />
     <EmbeddedResource Include="Assets\tab_colors.png" />
+    <EmbeddedResource Include="Assets\tab_dlcs.png" />
     <EmbeddedResource Include="Assets\quest_zero_alert.png" />
     <EmbeddedResource Include="Assets\action_copy.png" />
     <EmbeddedResource Include="Assets\action_paste.png" />

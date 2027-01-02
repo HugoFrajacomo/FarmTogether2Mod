@@ -126,7 +126,7 @@ public class OverlayBehaviour : MonoBehaviour
         if (Application.isFocused)
         {
             bool f8Down = IsKeyDown(VK_F8);
-            bool padToggle = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen &&
+            bool padToggle = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen && !EventUnlockerUI.IsOpen &&
                              GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.LB, 0.28f);
             if ((f8Down && !_f8WasDown) || padToggle)
             {
@@ -135,7 +135,7 @@ public class OverlayBehaviour : MonoBehaviour
             _f8WasDown = f8Down;
 
             bool f9Down = IsKeyDown(VK_F9);
-            bool padMinimize = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen &&
+            bool padMinimize = !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen && !EventUnlockerUI.IsOpen &&
                                GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.RS, 0.28f);
             if ((f9Down && !_f9WasDown) || padMinimize)
             {
@@ -144,7 +144,7 @@ public class OverlayBehaviour : MonoBehaviour
             }
             _f9WasDown = f9Down;
 
-            if (_visible && !_minimized && UnlockTracker.HasActiveFarm && !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen)
+            if (_visible && !_minimized && UnlockTracker.HasActiveFarm && !BlueprintLibraryUI.IsOpen && !ModMenuBehaviour.IsOpen && !EventUnlockerUI.IsOpen)
             {
                 HandleGamepadOverlayControls();
             }

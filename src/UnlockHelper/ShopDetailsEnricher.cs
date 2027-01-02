@@ -23,10 +23,11 @@ public static class ShopDetailsEnricher
         bool showProfitPerHour = Plugin.EnableShopProfitPerHour == null || Plugin.EnableShopProfitPerHour.Value;
         bool showQuestAlerts = Plugin.EnableShopQuestAlerts == null || Plugin.EnableShopQuestAlerts.Value;
 
-        if (!showUnlockDetails && !showProfitPerHour && !showQuestAlerts) return;
-
         var farm = FarmData.CurrentFarm;
         if (farm == null) return;
+
+        bool isDlcPreviewItem = DlcPreviewCatalog.IsUnownedOrUnreleasedDlcItem(farm, item);
+        if (!showUnlockDetails && !showProfitPerHour && !showQuestAlerts && !isDlcPreviewItem) return;
 
         var contentLabel = widget.ContentLabel;
         if (contentLabel == null) return;
@@ -44,6 +45,19 @@ public static class ShopDetailsEnricher
 
             var extra = new StringBuilder();
             var farmDef = item.TryCast<FarmItemDefinition>();
+
+            // 0. Unowned / unreleased DLC preview notice (always shown when viewing a DLC preview item)
+            if (isDlcPreviewItem)
+            {
+                string dlcName = DlcPreviewCatalog.GetDlcDisplayName(item.RequiredDLC);
+                string dlcSnip = DlcPreviewCatalog.GetDlcSnippetSafe(item.RequiredDLC);
+                string dlcVal = string.IsNullOrEmpty(dlcSnip)
+                    ? $"<b>{dlcName}</b>"
+                    : $"{dlcSnip} <b>{dlcName}</b>";
+
+                AppendNativeRow(extra, "DLC", dlcVal, usesAlignRight);
+                AppendWrappedBlock(extra, "Aviso", "<color=#B71C1C><b>Somente visualização (DLC não adquirida / não lançada)</b></color>");
+            }
 
             // 1. Quest progress & "0 plantados" alert
             if (showQuestAlerts && QuestTracker.TryGetByHash(item.Hash, out var qInfo))

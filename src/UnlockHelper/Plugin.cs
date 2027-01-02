@@ -15,7 +15,7 @@ public class Plugin : BasePlugin
 #if STEAMDECK
     public const string PluginVersion = "1.7.1-steamdeck";
 #else
-    public const string PluginVersion = "1.7.1";
+    public const string PluginVersion = "1.9.0";
 #endif
 
     internal static Plugin Instance;
@@ -26,6 +26,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> EnableShopSortPriority;
     internal static ConfigEntry<bool> EnableShopUnlocksTab;
     internal static ConfigEntry<bool> EnableShopColorsTab;
+    internal static ConfigEntry<bool> EnableShopDlcPreviewTab;
     internal static ConfigEntry<bool> EnableShopUnlockDetails;
     internal static ConfigEntry<bool> EnableShopProfitPerHour;
     internal static ConfigEntry<bool> EnableShopQuestAlerts;
@@ -37,6 +38,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> EnableAreaRecycle;
     internal static ConfigEntry<bool> EnableAreaTerraform;
     internal static ConfigEntry<bool> EnableFarmhandMapOverlay;
+    internal static ConfigEntry<bool> EnableEventUnlocker;
 
     // Extra overlay default preferences
     internal static ConfigEntry<bool> ShowOnStart;
@@ -79,6 +81,12 @@ public class Plugin : BasePlugin
             "EnableShopColorsTab",
             true,
             "Adicionar a aba 'Cores' na loja com filtro visual por cor e pré-seleção automática das variantes.");
+
+        EnableShopDlcPreviewTab = Config.Bind(
+            "Loja",
+            "EnableShopDlcPreviewTab",
+            true,
+            "Adicionar a aba 'DLCs' (somente visualização) na loja para inspecionar itens de DLCs não adquiridas ou não lançadas.");
 
         EnableShopUnlockDetails = Config.Bind(
             "Loja",
@@ -146,6 +154,12 @@ public class Plugin : BasePlugin
             true,
             "Destacar no mapa da fazenda (M) a área de atuação de cada Barraca do Ajudante.");
 
+        EnableEventUnlocker = Config.Bind(
+            "Mods",
+            "EnableEventUnlocker",
+            true,
+            "Habilitar o menu de desbloqueio individual de Itens de Evento (F11 / LS+View).");
+
         DefaultOnlyCurrentSeason = Config.Bind(
             "Filtros",
             "OnlyCurrentSeason",
@@ -163,11 +177,13 @@ public class Plugin : BasePlugin
         AddComponent<OverlayBehaviour>();
         AddComponent<BlueprintBehaviour>();
         AddComponent<BlueprintLibraryUI>();
+        AddComponent<EventUnlockerUI>();
         AddComponent<CoverageOverlayBehaviour>();
         AddComponent<AreaRecycleBehaviour>();
         AddComponent<AreaTerraformBehaviour>();
         AddComponent<SignSyncBehaviour>();
         AddComponent<ShopColorFilterUI>();
+        AddComponent<ShopDlcFilterUI>();
         AddComponent<ModMenuBehaviour>();
 
         try

@@ -109,7 +109,7 @@ public class BlueprintLibraryUI : MonoBehaviour
         bool esc = IsKeyDown(VK_ESCAPE);
 
         var player = FindLocalPlayer();
-        bool busy = player == null || !player.IsInFarm || player.IsBusy || ModMenuBehaviour.IsOpen;
+        bool busy = player == null || !player.IsInFarm || player.IsBusy || ModMenuBehaviour.IsOpen || EventUnlockerUI.IsOpen;
         bool padToggle = (_visible || !busy) && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.RB, 0.30f);
 
         if ((f10 && !_f10WasDown && (_visible || !busy)) || padToggle)

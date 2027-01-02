@@ -309,7 +309,7 @@ public class BlueprintBehaviour : MonoBehaviour
         bool r = IsKeyDown(VK_R);
         bool esc = IsKeyDown(VK_ESCAPE);
 
-        bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen;
+        bool canAct = !player.IsBusy && !ModMenuBehaviour.IsOpen && !BlueprintLibraryUI.IsOpen && !EventUnlockerUI.IsOpen;
 
         bool padCopyChord = canAct && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.X);
         bool padPasteChord = canAct && GamepadHelper.ConsumeChordPress(XboxBtn.LS, XboxBtn.Y);
